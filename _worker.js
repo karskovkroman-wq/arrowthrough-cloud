@@ -137,6 +137,15 @@ async function local(cf, typed) {
   return { place, items, via };
 }
 
+// Google's public holiday calendars, for the visitor's country or one they pick. Passed on as is; the browser reads it
+const HOLIDAYS = { AT:'austrian', AU:'australian', BG:'bulgarian', BR:'brazilian', CA:'canadian', CN:'china', CZ:'czech', DE:'german', DK:'danish', ES:'spain', FI:'finnish', FR:'french', GB:'uk', GR:'greek', HK:'hong_kong', HR:'croatian', HU:'hungarian', ID:'indonesian', IE:'irish', IL:'jewish', IN:'indian', IT:'italian', JP:'japanese', KR:'south_korea', LT:'lithuanian', LV:'latvian', MX:'mexican', MY:'malaysia', NL:'dutch', NO:'norwegian', NZ:'new_zealand', PH:'philippines', PL:'polish', PT:'portuguese', RO:'romanian', RU:'russian', SA:'saudiarabian', SE:'swedish', SG:'singapore', SI:'slovenian', SK:'slovak', TR:'turkish', TW:'taiwan', UA:'ukrainian', US:'usa', VN:'vietnamese', ZA:'sa' };
+async function holidays(cf, picked) {
+  const cc = [picked, cf.country].find(c => /^[A-Z]{2}$/.test(c || '') && c !== 'XX' && c !== 'T1') || 'US';
+  const id = encodeURIComponent(`en.${HOLIDAYS[cc] || cc.toLowerCase()}#holiday@group.v.calendar.google.com`);
+  const r = await get(`https://calendar.google.com/calendar/ical/${id}/public/basic.ics`);
+  return new Response(r.body, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Country': cc, 'Cache-Control': 'no-store' } });
+}
+
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('');
 const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Phone' : 'Computer') + ' · ' +
   (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
@@ -165,6 +174,8 @@ export default {
       if (path === '/api/steam') return json(await steam(env));
       if (path === '/api/local') return await local(cf, (url.searchParams.get('q') || '').replace(/[^\p{L}\p{M}\p{N} ,'.-]/gu,'').trim().slice(0,60))
         .then(json, e => new Response('Local news failed. ' + e.message, { status: 502 }));
+      if (path === '/api/holidays') return await holidays(cf, url.searchParams.get('cc'))
+        .catch(e => new Response('Holidays failed. ' + e.message, { status: 502 }));
       if (path === '/api/feed') return json(await feed(env));
       if (req.method === 'GET' && (path === '/' || path === '/index.html') && env.DATA) {
         const now = Date.now();

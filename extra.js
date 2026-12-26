@@ -120,6 +120,115 @@ hint.hidden=!!zone;
 clock.onclick=()=>{panel.hidden=!panel.hidden};
 find.oninput=list;
 
+// Calendar: pops up with no animation. Holidays come from Google's public holiday calendars (through /api/holidays). Your marks stay on this phone
+(()=>{
+el('h2','','Calendar',page);
+const open=el('button','chip w cal-open','',page),win=el('dialog','cal','',document.body);
+document.head.insertAdjacentHTML('beforeend',`<style>.cal{width:min(96vw,440px);max-width:96vw;max-height:92vh;margin:auto;padding:10px}.cal .top,.cal .nav,.cal .pick,.cal .grid{display:grid;gap:4px}.cal .top{grid-template-columns:1fr auto auto;align-items:center}.cal .nav{grid-template-columns:44px 1fr 44px;margin:8px 0}.cal .pick{grid-template-columns:2fr 1fr}.cal .grid{grid-template-columns:repeat(7,1fr);text-align:center}.cal select,.cal .yr,.cal .txt{font:inherit;width:100%;min-width:0;padding:8px;background:var(--card);color:var(--ink);border:1px solid var(--ink);border-radius:4px}.cal .arw{border:0;background:var(--ink);color:var(--card);font-size:1.2rem;cursor:pointer;clip-path:polygon(35% 0,100% 0,100% 100%,35% 100%,0 50%)}.cal .nxt{clip-path:polygon(0 0,65% 0,100% 50%,65% 100%,0 100%)}.cal .d{position:relative;aspect-ratio:1;font:inherit;padding:0;background:none;color:var(--ink);border:2px solid transparent;cursor:pointer}.cal .obs{border-bottom:4px solid #d62839}.cal .pub{background:#d62839;color:#fff;font-weight:400;clip-path:polygon(0 0,76% 0,100% 50%,76% 100%,0 100%)}.cal .mine::before{content:'';position:absolute;left:0;top:0;border-top:15px solid #1d6fe0;border-right:15px solid transparent}.cal .sel{border-color:var(--ink)}.cal .now{font-weight:400;font-size:1.25rem}.cal .now svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.cal .key span{display:inline-block;margin-right:12px}.cal .key i{display:inline-block;width:12px;height:12px;margin-right:4px}.cal .ev{display:block;width:100%;text-align:left;font:inherit;background:none;color:var(--ink);border:0;border-left:5px solid #d62839;padding:4px 8px;margin-top:6px;cursor:pointer}.cal .ev.o{border-left-style:dotted}.cal .ev.m{border-color:#1d6fe0}</style>`);
+const ARROW='<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 37L10 30M31 9L37 3M37 3h-9M37 3v9M3 37v-7M3 37h7" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/></svg>';
+const CODES='AD AE AF AG AI AL AM AO AR AS AT AU AW AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BR BS BT BW BY BZ CA CD CF CG CH CI CK CL CM CN CO CR CU CV CW CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NG NI NL NO NP NR NZ OM PA PE PF PG PH PK PL PM PR PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
+let region;try{region=new Intl.DisplayNames(['en'],{type:'region'})}catch(e){}
+const country=c=>region?.of(c)||c;
+const pad=n=>String(n).padStart(2,'0'),key=(y,m,d)=>y+'-'+pad(m+1)+'-'+pad(d),todayKey=()=>{const n=new Date();return key(n.getFullYear(),n.getMonth(),n.getDate())};
+const at=(y,m,d)=>{const x=new Date(2000,0,1);x.setFullYear(y,m,d);return x};
+const pretty=k=>{const [y,m,d]=k.split('-').map(Number);return at(y,m-1,d).toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'})};
+let marks=get('marks')||{},wanted=get('holCountry')||'',hol=null,note='',y,m,sel,ask=0;
+
+const top=el('div','top','',win),title=el('b','','',top),back=el('button','chip','Today',top),shut=el('button','chip','Close',top);
+const now=el('p','note','',win);
+const nav=el('div','nav','',win),prev=el('button','arw','‹',nav),pick=el('div','pick','',nav),next=el('button','arw nxt','›',nav);
+const month=el('select','','',pick),year=el('input','yr','',pick);
+for(let i=0;i<12;i++)el('option','',new Date(2000,i,1).toLocaleDateString(undefined,{month:'long'}),month).value=i;
+year.type='number';year.min=1900;year.max=2100;year.setAttribute('aria-label','Year');month.setAttribute('aria-label','Month');
+prev.setAttribute('aria-label','Previous month');next.setAttribute('aria-label','Next month');
+const grid=el('div','grid','',win),info=el('div','box note','',win),events=el('div','note','',win),legend=el('p','note key','',win);
+legend.innerHTML='<span><i style="background:#d62839"></i>Holiday</span><span><i style="border-bottom:4px solid #d62839"></i>Observance</span><span><i style="background:#1d6fe0"></i>Your mark</span>';
+const where=el('p','note','Holidays for:',win),sel2=el('select','','',where);
+el('option','','Where I am (automatic)',sel2).value='';
+CODES.map(c=>[c,country(c)]).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([c,n])=>el('option','',n,sel2).value=c);
+sel2.value=wanted;
+const state=el('p','note','',win);
+
+// your marks for one day, including ones that repeat every year
+const mine=k=>Object.entries(marks).filter(([d,v])=>d===k||(v.yearly&&d.slice(5)===k.slice(5)&&d<k));
+const saveMarks=()=>set('marks',marks);
+
+function parse(text){
+  const days={};
+  text.replace(/\r?\n[ \t]/g,'').split('BEGIN:VEVENT').slice(1).forEach(v=>{
+    const d=v.match(/^DTSTART[^:\n]*:(\d{4})(\d\d)(\d\d)/m),s=v.match(/^SUMMARY:(.*?)\r?$/m);
+    if(!d||!s)return;
+    const k=d[1]+'-'+d[2]+'-'+d[3];
+    (days[k]||=[]).push([s[1].replace(/\\n/g,' ').replace(/\\(.)/g,'$1'),!/^DESCRIPTION:Observance/m.test(v)]);
+  });
+  return days;
+}
+async function holidays(){
+  const n=++ask,old=get('hol');
+  if(old&&old.wanted===wanted){hol=old;draw();if(Date.now()-old.at<864e5)return}else{hol=null}
+  note='Loading holidays…';draw();
+  try{const r=await fetch('/api/holidays?cc='+wanted);if(!r.ok)throw 0;
+    const cc=r.headers.get('x-country'),days=parse(await r.text());if(n!==ask)return;
+    if(!cc||!Object.keys(days).length)throw 0;
+    hol={wanted,cc,at:Date.now(),days};set('hol',hol);note='';
+  }catch(e){if(n!==ask)return;note=hol?'':'Couldn’t load holidays. Your marks still work.'}
+  draw();
+}
+
+function draw(){
+  title.textContent=at(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  now.textContent='Today is '+pretty(todayKey());
+  month.value=m;year.value=y;
+  grid.textContent='';events.textContent='';
+  for(let i=0;i<7;i++)el('small','',new Date(2023,0,1+i).toLocaleDateString(undefined,{weekday:'short'}),grid);
+  for(let i=at(y,m,1).getDay();i>0;i--)el('span','','',grid);
+  const length=at(y,m+1,0).getDate();
+  for(let d=1;d<=length;d++){
+    const k=key(y,m,d),h=hol?.days[k]||[],own=mine(k);
+    const b=el('button','d',String(d),grid);
+    if(h.some(e=>e[1]))b.classList.add('pub');else if(h.length)b.classList.add('obs');
+    if(own.length)b.classList.add('mine');
+    if(k===todayKey()){b.classList.add('now');b.insertAdjacentHTML('beforeend',ARROW)}
+    if(k===sel)b.classList.add('sel');
+    b.setAttribute('aria-label',[pretty(k),...h.map(e=>e[0]),...own.map(e=>e[1].name)].join(', '));
+    b.onclick=()=>{sel=k;draw();details()};
+    const row=(text,cls)=>{const e=el('button','ev '+cls,d+' · '+text,events);e.onclick=b.onclick};
+    h.forEach(e=>row(e[0],e[1]?'':'o'));own.forEach(e=>row(e[1].name,'m'));
+  }
+  if(!events.firstChild)el('p','','Nothing marked this month',events);
+  const noYear=hol&&!Object.keys(hol.days).some(k=>k.startsWith(y+'-'));
+  state.textContent=note||(noYear?'No holiday data for '+y+'. Only recent and upcoming years are covered.':hol?'Holidays for '+country(hol.cc)+', from Google’s holiday calendar. Check official dates before making plans.':'');
+}
+
+// the chosen day: what is on it, and your own mark
+function details(){
+  info.textContent='';
+  el('b','',pretty(sel),info);
+  (hol?.days[sel]||[]).forEach(([name,pub])=>el('p','',(pub?'Holiday: ':'Observance: ')+name,info));
+  mine(sel).forEach(([d,v])=>{const r=el('p','',v.name+(v.yearly?' (every year) ':' '),info);el('button','chip','Remove',r).onclick=()=>{delete marks[d];saveMarks();draw();details()}});
+  const input=el('input','txt','',info);input.placeholder='Name this special day';input.maxLength=60;input.setAttribute('aria-label','Name this special day');
+  const every=el('label','','',info);every.style.cssText='display:block;margin:6px 0';
+  const tickbox=el('input','','',every);tickbox.type='checkbox';every.append(' Repeat every year');
+  const add=el('button','chip','Mark this day',info);
+  add.onclick=()=>{const name=input.value.trim();if(!name)return input.focus();marks[sel]={name,yearly:tickbox.checked};saveMarks();draw();details()};
+  input.onkeydown=e=>{if(e.key==='Enter')add.click()};
+}
+
+function move(year_,month_){
+  const d=at(year_,month_,1);
+  if(d.getFullYear()<1900||d.getFullYear()>2100)return draw();
+  y=d.getFullYear();m=d.getMonth();sel=null;info.textContent='Tap a day to see it or mark it';draw();
+}
+function goToday(){const n=new Date();move(n.getFullYear(),n.getMonth());sel=todayKey();draw();details()}
+prev.onclick=()=>move(y,m-1);next.onclick=()=>move(y,m+1);
+month.onchange=()=>move(y,+month.value);year.onchange=()=>move(+year.value||y,m);
+back.onclick=goToday;shut.onclick=()=>win.close();
+sel2.onchange=()=>{wanted=sel2.value;set('holCountry',wanted);holidays().then(()=>{if(sel)details()})};
+const label=()=>{open.textContent='Open calendar · Today is '+new Date().toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'})};
+label();setInterval(label,6e4);
+open.onclick=()=>{goToday();win.showModal();holidays().then(()=>{if(sel)details()})};
+})();
+
 // Weather (Open-Meteo)
 el('h2','','Weather',page);
 const where=el('input','q','',page);where.placeholder='Type a city, then press Enter';
