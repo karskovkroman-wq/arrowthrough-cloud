@@ -1,0 +1,93 @@
+const FEEDS = { BBC:'https://feeds.bbci.co.uk/news/world/rss.xml', 'The Guardian':'https://www.theguardian.com/world/rss',
+  NPR:'https://feeds.npr.org/1004/rss.xml', 'Al Jazeera':'https://www.aljazeera.com/xml/rss/all.xml' };
+const get = u => fetch(u, { signal: AbortSignal.timeout(6000), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Arrowthrough)' } }).then(r => { if (!r.ok) throw new Error(r.status); return r; });
+const clean = s => (s || '').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<[^>]*>/g,'')
+  .replace(/&#(x?)([0-9a-f]+);/gi,(m,x,n)=>String.fromCodePoint(parseInt(n,x?16:10))).replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim();
+const tag = (s,t) => clean(s.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1]);
+const words = t => new Set(t.toLowerCase().match(/[a-z]{4,}|\d+/g)?.filter(w => !/^(with|from|after|over|says|said|that|this|more|than|will|have|into|amid|news)$/.test(w)));
+const same = (A,B) => { let n = 0; for (const w of A) if (B.has(w)) n++; return n >= 3 && n / Math.min(A.size,B.size) >= .4; };
+
+async function news(old) {
+  const lists = await Promise.allSettled(Object.entries(FEEDS).map(async ([source,url]) =>
+    (await (await get(url)).text()).split(/<item[\s>]/).slice(1,21).map(x => ({ source,
+      title: tag(x,'title'), link: tag(x,'link'), summary: tag(x,'description').slice(0,180), time: Date.parse(tag(x,'pubDate')),
+      image: clean(x.match(/<media:(?:thumbnail|content)[^>]*url="([^"]+)"/)?.[1] || x.match(/<img[^>]+src=['"]([^'"]+)/)?.[1]) }))));
+  const fresh = lists.flatMap(l => l.value || []).filter(s => s.title && s.time && !/\/(sports?|football)\//.test(s.link));
+  const week = Date.now() - 7*864e5;
+  // capped at 150 stories to stay within the free plan's processing time
+  const all = [...new Map([...old, ...fresh].map(s => [s.link, s])).values()].filter(s => s.time > week).sort((a,b) => b.time - a.time).slice(0,150);
+  const groups = [];
+  for (const s of all) {
+    const w = words(s.title);
+    const g = groups.find(g => Math.abs(g.s.time - s.time) < 864e5 && same(g.w, w));
+    if (!g) groups.push({ w, s: { ...s, sources:[s.source] } });
+    else { if (!g.s.sources.includes(s.source)) g.s.sources.push(s.source); g.s.image ||= s.image; }
+  }
+  return { all, groups: groups.map(g => g.s) };
+}
+
+async function epic() {
+  const d = await (await get('https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=PH&allowCountries=PH')).json();
+  const now = Date.now(), out = { now:[], next:[] };
+  for (const g of d.data.Catalog.searchStore.elements) {
+    for (const [key,list] of [['promotionalOffers','now'],['upcomingPromotionalOffers','next']]) {
+      const o = g.promotions?.[key]?.flatMap(p => p.promotionalOffers).find(o => o.discountSetting.discountPercentage === 0 && Date.parse(o.endDate) > now);
+      if (!o) continue;
+      const slug = g.catalogNs?.mappings?.[0]?.pageSlug || g.offerMappings?.[0]?.pageSlug || g.productSlug;
+      out[list].push({ title:g.title, image:(g.keyImages.find(i => i.type === 'OfferImageWide') || g.keyImages[0])?.url,
+        link: slug ? 'https://store.epicgames.com/p/' + slug : 'https://store.epicgames.com/free-games', until: list === 'now' ? o.endDate : o.startDate });
+    }
+  }
+  return out;
+}
+
+// Saved for 15 minutes so visits don't use up the daily free writes
+async function feed(env) {
+  const saved = await env.DATA?.get('feed', 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < 9e5) return saved.body;
+  const state = u => get(u).then(r => r.json()).then(d => d.status.indicator === 'none' ? 'ok' : 'bad').catch(() => 'unknown');
+  const [n,e,discord,epicState] = await Promise.all([news(saved?.all || []).catch(() => null), epic().catch(() => null),
+    state('https://discordstatus.com/api/v2/status.json'), state('https://status.epicgames.com/api/v2/status.json')]);
+  const body = { news: n?.groups || null, epic: e, status:{ Discord:discord, 'Epic Games':epicState } };
+  await env.DATA?.put('feed', JSON.stringify({ at: Date.now(), all: n?.all || [], body })).catch(() => {});
+  return body;
+}
+
+const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('');
+const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Phone' : 'Computer') + ' · ' +
+  (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
+const json = d => Response.json(d, { headers: { 'Cache-Control': 'no-store' } });
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url), path = url.pathname, key = env.ADMIN_KEY || '', cf = req.cf || {};
+    const id = await hash((req.headers.get('cf-connecting-ip') || '') + key);
+    try {
+      if (path === '/api/admin') {
+        if (req.method !== 'POST' || key.length < 12 || req.headers.get('x-key') !== key) return new Response('No', { status: 401 });
+        const { action, target } = await req.json();
+        let bans = await env.DATA.get('bans', 'json') || [];
+        if (action === 'ban' && target !== id) bans = [...new Set([...bans, target])];
+        if (action === 'unban') bans = bans.filter(b => b !== target);
+        if (action !== 'list') await env.DATA.put('bans', JSON.stringify(bans));
+        const { keys } = await env.DATA.list({ prefix: 'v/', limit: 60 });
+        return json({ you: id, bans, visits: keys.map(k => k.metadata).filter(Boolean) });
+      }
+      const bans = await env.DATA?.get('bans', 'json').catch(() => null) || [];
+      if (bans.includes(id)) return new Response('You are banned from this site.', { status: 403 });
+      if (path === '/api/geo') return json({ city: cf.city, lat: cf.latitude && +cf.latitude, lon: cf.longitude && +cf.longitude });
+      if (path === '/api/ping') return json({ ok: true });
+      if (path === '/api/feed') return json(await feed(env));
+      if (req.method === 'GET' && (path === '/' || path === '/index.html') && env.DATA) {
+        const now = Date.now();
+        ctx.waitUntil(env.DATA.put(`v/${1e13 - now}-${id}`, '', { expirationTtl: 2592000, metadata: { id, time: now,
+          device: device(req.headers.get('user-agent') || ''), place: [cf.city, cf.country].filter(Boolean).join(', ') || 'Unknown',
+          from: url.searchParams.has('fbclid') ? 'Facebook' : (req.headers.get('referer') || 'Direct or hidden').slice(0,100) } }).catch(() => {}));
+      }
+    } catch (e) {
+      console.error(e);
+      if (path.startsWith('/api/')) return new Response('Error', { status: 500 });
+    }
+    return env.ASSETS.fetch(req);
+  }
+};
