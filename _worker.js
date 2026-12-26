@@ -1,8 +1,8 @@
 const FEEDS = { BBC:'https://feeds.bbci.co.uk/news/world/rss.xml', 'The Guardian':'https://www.theguardian.com/world/rss',
   NPR:'https://feeds.npr.org/1004/rss.xml', 'Al Jazeera':'https://www.aljazeera.com/xml/rss/all.xml' };
 const get = u => fetch(u, { signal: AbortSignal.timeout(6000), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Arrowthrough)' } }).then(r => { if (!r.ok) throw new Error(r.status); return r; });
-const clean = s => (s || '').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<[^>]*>/g,'')
-  .replace(/&#(x?)([0-9a-f]+);/gi,(m,x,n)=>String.fromCodePoint(parseInt(n,x?16:10))).replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim();
+const clean = s => (s || '').replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/<\/?(p|br|li|ul|ol|div|h\d)\b[^>]*>/gi,' ').replace(/<[^>]*>/g,'')
+  .replace(/&#(x?)([0-9a-f]+);/gi,(m,x,n)=>String.fromCodePoint(parseInt(n,x?16:10))).replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
 const tag = (s,t) => clean(s.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1]);
 const words = t => new Set(t.toLowerCase().match(/[a-z]{4,}|\d+/g)?.filter(w => !/^(with|from|after|over|says|said|that|this|more|than|will|have|into|amid|news)$/.test(w)));
 const same = (A,B) => { let n = 0; for (const w of A) if (B.has(w)) n++; return n >= 3 && n / Math.min(A.size,B.size) >= .4; };
