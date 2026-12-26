@@ -16,14 +16,67 @@ const link=(text,sub,href,to)=>{const a=el('a','box','',to);if(/^https?:/.test(h
 const day=t=>t?new Date(t).toLocaleDateString():'';
 let built=false,countries=[],pick,body,turn=0;
 
+// Big map of the chosen country. It can zoom and move only inside that country
+const shut=new Set();
+let holder,mapNote,map,outline,wanted='',area=null;
+const loadMap=()=>new Promise((ok,no)=>{
+  if(window.L)return ok();
+  const css=el('link','','',document.head);css.rel='stylesheet';css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+  const js=el('script','','',document.head);js.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';js.onload=ok;js.onerror=()=>{js.remove();no()};
+});
+async function shape(cc){
+  try{const old=JSON.parse(localStorage.getItem('shape:'+cc));if(old)return old}catch(e){}
+  const name=new Intl.DisplayNames(['en'],{type:'region'}).of(cc);
+  const base='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&polygon_geojson=1&polygon_threshold=0.02&accept-language=en&countrycodes='+cc.toLowerCase()+'&q='+encodeURIComponent(name);
+  let found=(await json(base+'&featureType=country'))[0];
+  if(!found)found=(await json(base))[0]; // places like Hong Kong aren't listed as countries
+  if(!found?.geojson)throw 0;
+  try{localStorage.setItem('shape:'+cc,JSON.stringify(found.geojson))}catch(e){}
+  return found.geojson;
+}
+// the main land and its nearby islands, so far-away territories don't stretch the map across the world
+function frame(geo){
+  const rings=geo.type==='Polygon'?[geo.coordinates[0]]:geo.type==='MultiPolygon'?geo.coordinates.map(p=>p[0]):[];
+  const boxes=rings.map(r=>{let w=180,e=-180,so=90,n=-90;for(const [x,y] of r){w=Math.min(w,x);e=Math.max(e,x);so=Math.min(so,y);n=Math.max(n,y)}return {w,e,s:so,n,size:(e-w)*(n-so)}});
+  if(!boxes.length)throw 0;
+  const main=boxes.reduce((a,b)=>b.size>a.size?b:a),mid=b=>[(b.w+b.e)/2,(b.s+b.n)/2],[mx,my]=mid(main);
+  const near=boxes.filter(b=>{const [x,y]=mid(b);return Math.abs(x-mx)<25&&Math.abs(y-my)<20});
+  return [[Math.min(...near.map(b=>b.s)),Math.min(...near.map(b=>b.w))],[Math.max(...near.map(b=>b.n)),Math.max(...near.map(b=>b.e))]];
+}
+function fit(){
+  if(!map||!area)return;
+  map.invalidateSize();map.setMinZoom(0);map.setMaxBounds(null);
+  const edge=L.latLngBounds(area).pad(.05),zoom=map.getBoundsZoom(edge);
+  map.setView(edge.getCenter(),zoom,{animate:false});map.setMinZoom(zoom);map.setMaxBounds(edge);
+}
+async function showMap(cc){
+  wanted=cc;area=null;mapNote.textContent='Loading map…';holder.style.visibility='hidden';
+  try{
+    const [,geo]=await Promise.all([loadMap(),shape(cc)]);
+    if(wanted!==cc)return;
+    if(!map){
+      map=L.map(holder,{maxBoundsViscosity:1,worldCopyJump:false});
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+    }
+    outline?.remove();outline=L.geoJSON(geo,{style:{color:'#d62839',weight:2,fill:false},interactive:false}).addTo(map);
+    area=frame(geo);holder.style.visibility='';fit();setTimeout(fit,450); // again once the tab has slid in
+    mapNote.textContent='Pinch or use + and − to zoom. Change the country in the list above.';
+  }catch(e){if(wanted===cc)mapNote.textContent='Couldn’t load the map. Choose the country again to retry.'}
+}
+addEventListener('resize',()=>{if(holder?.offsetHeight)fit()});
+
 // each part loads on its own, so one failing source doesn't break the others
 function part(title,work){
-  el('h2','',title,body);const box=el('div','','',body),wait=el('p','note','Loading…',box),mine=turn;
+  // open by default; a section you close stays closed when you change country
+  const key=title.startsWith('🏳️')?'about':title,d=el('details','fold','',body);d.open=!shut.has(key);el('summary','',title,d);
+  d.ontoggle=()=>{if(d.isConnected)d.open?shut.delete(key):shut.add(key)};
+  const box=el('div','','',d),wait=el('p','note','Loading…',box),mine=turn;
   work(box).then(()=>wait.remove()).catch(()=>{if(mine===turn)wait.textContent='Couldn’t load this right now'});
 }
 async function show(cc){
   turn++;body.textContent='';
   const c=countries.find(x=>x.iso2Code===cc);if(!c)return;
+  showMap(cc);
   const name=c.name,lat=+c.latitude,lon=+c.longitude,q=encodeURIComponent(name);
   const extra=json('/api/country?cc='+cc);extra.catch(()=>{});
 
@@ -67,7 +120,8 @@ async function show(cc){
     const songs=[].concat((await json(`https://itunes.apple.com/${cc.toLowerCase()}/rss/topsongs/limit=10/json`)).feed.entry||[]);
     el('p','note','Apple’s iTunes chart for this country',box);
     songs.forEach((s,i)=>{const t=s['im:name'].label,a=s['im:artist'].label,row=el('div','box','',box);el('div','',`${i+1}. ${t} · ${a}`,row);
-      for(const [label,href] of [['▶ YouTube','https://www.youtube.com/results?search_query='+encodeURIComponent(t+' '+a)],['Apple Music',[].concat(s.link)[0].attributes.href]]){const l=el('a','chip',label,row);l.href=href;l.target='_blank';l.rel='noopener';l.style.marginRight='6px'}});
+      const buttons=el('div','','',row);buttons.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:10px';
+      for(const [label,href] of [['▶ YouTube','https://www.youtube.com/results?search_query='+encodeURIComponent(t+' '+a)],['Apple Music',[].concat(s.link)[0].attributes.href]]){const l=el('a','chip',label,buttons);l.href=href;l.target='_blank';l.rel='noopener'}});
   });
   part('📸 Famous places',async box=>{
     const sparql=`SELECT DISTINCT ?pLabel ?n WHERE{?c wdt:P297 "${cc}".VALUES ?t{wd:Q570116 wd:Q46169 wd:Q40080 wd:Q33506 wd:Q23413 wd:Q8502 wd:Q8072 wd:Q23442}?p wdt:P31 ?t;wdt:P17 ?c;wikibase:sitelinks ?n.SERVICE wikibase:label{bd:serviceParam wikibase:language "en".}}ORDER BY DESC(?n) LIMIT 10`;
@@ -79,7 +133,10 @@ async function show(cc){
 }
 window.xCountry=async page=>{
   if(built)return;built=true;
-  page.textContent='';el('h2','','🌍 Country',page);pick=el('select','','',page);pick.setAttribute('aria-label','Choose a country');body=el('div','','',page);
+  page.textContent='';el('h2','','🌍 Country',page);pick=el('select','','',page);pick.setAttribute('aria-label','Choose a country');
+  holder=el('div','','',page);holder.style.cssText='height:55vh;margin-top:10px;border:1px solid var(--ink);border-radius:4px;position:relative;z-index:0;visibility:hidden';
+  holder.ontouchstart=e=>e.stopPropagation(); // dragging the map mustn't switch tabs
+  mapNote=el('p','note','',page);map=null;body=el('div','','',page);
   try{
     const [all,geo]=await Promise.all([json('https://api.worldbank.org/v2/country?format=json&per_page=400'),json('/api/geo').catch(()=>({}))]);
     countries=all[1].filter(c=>c.region.id!=='NA').sort((a,b)=>a.name.localeCompare(b.name));
