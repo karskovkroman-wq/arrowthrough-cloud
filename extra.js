@@ -76,6 +76,50 @@ window.xNews=to=>{
   loadLocal(list);
 };
 
+// Steam deals and Wikipedia on Today. Both start open; tap the title to close
+const fold=(title,to)=>{const d=el('details','fold','',to);d.open=true;el('summary','',title,d);return el('div','','Loading…',d)};
+const outLink=(text,href,to)=>{const a=el('a','chip',text,to);a.href=href;a.target='_blank';a.rel='noopener';a.style.cssText='display:inline-block;margin-top:8px';return a};
+let dealData,wikiData;
+async function dealsList(to){
+  const box=fold('Steam: popular games on sale',to);
+  try{if(!dealData||Date.now()-dealData.got>9e5){const r=await fetch('/api/deals');if(!r.ok)throw 0;const d=await r.json();if(!d.games.length)throw 0;dealData={...d,got:Date.now()}}
+  }catch(e){}
+  box.textContent='';
+  if(!dealData)el('p','chip','Couldn’t load the sales right now',box);
+  else{dealData.games.forEach(g=>{const a=el('a','box card','',box);a.style.marginTop='8px';a.href='https://store.steampowered.com/app/'+g.id;a.target='_blank';a.rel='noopener';
+      const p=el('img','','',a);p.src=g.image;p.alt='';p.loading='lazy';p.style.cssText='width:110px;height:auto;align-self:center';p.onerror=()=>p.remove();
+      const t=el('div','',g.name,a);el('small','','-'+g.off+'% · '+g.now,t);el('small','','Was '+g.was,t)});
+    el('p','note','Checked '+new Date(dealData.at).toLocaleString(),box)}
+  outLink('See all Steam sales ↗','https://store.steampowered.com/search/?specials=1&filter=topsellers',box);
+}
+const win=el('dialog','','',document.body);
+async function readWiki(a){
+  const title=a.titles.normalized;win.textContent='';
+  el('button','chip','Close',win).onclick=()=>win.close();
+  el('h2','',title,win);const body=el('div','','Loading…',win);win.showModal();win.scrollTop=0;
+  try{const r=await fetch('https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&origin=*&titles='+encodeURIComponent(title));
+    const text=Object.values((await r.json()).query.pages)[0].extract;if(!text)throw 0;body.textContent='';
+    text.split('\n').filter(l=>l.trim()).forEach(l=>{const h=l.match(/^=+\s*(.*?)\s*=+$/),p=el(h?'h3':'p','',h?h[1]:l,body);p.style.marginTop='10px'});
+  }catch(e){body.textContent='Couldn’t load this article.'}
+  const src=el('p','note','Text from Wikipedia, CC BY-SA 4.0. ',win);outLink('Open on Wikipedia ↗','https://en.wikipedia.org/wiki/'+encodeURIComponent(title),src);
+}
+async function wikiList(to){
+  const box=fold('Wikipedia: most read',to);
+  if(!wikiData||Date.now()-wikiData.got>36e5)for(let back=0;back<3;back++){
+    try{const day=new Date(Date.now()-back*864e5).toISOString().slice(0,10).replace(/-/g,'/');
+      const r=await fetch('https://en.wikipedia.org/api/rest_v1/feed/featured/'+day),m=(await r.json()).mostread;
+      if(m?.articles?.length){wikiData={list:m.articles.slice(0,10),date:m.date,got:Date.now()};break}
+    }catch(e){}
+  }
+  box.textContent='';
+  if(!wikiData)return void el('p','chip','Couldn’t load Wikipedia right now',box);
+  wikiData.list.forEach((a,i)=>{const b=el('button','box card','',box);b.style.cssText='margin-top:8px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer';
+    if(a.thumbnail){const p=el('img','','',b);p.src=a.thumbnail.source;p.alt='';p.loading='lazy';p.style.cssText='width:76px;height:76px;object-fit:cover'}
+    const t=el('div','',(i+1)+'. '+a.titles.normalized,b);el('small','',Number(a.views).toLocaleString()+' views',t);if(a.description)el('small','',a.description,t);
+    b.onclick=()=>readWiki(a)});
+  el('p','note','English Wikipedia, views for '+String(wikiData.date).slice(0,10)+'. Updates daily.',box);
+}
+
 // Countdowns and app links, placed under Epic games
 window.xToday=to=>{
   chart('roblox',to);chart('steam',to);
@@ -85,6 +129,7 @@ window.xToday=to=>{
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   }
+  dealsList(to);wikiList(to);
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}
   tick();
@@ -351,6 +396,34 @@ async function musify(){
 musify();
 
 // Phone tools: QR, NFC, Bluetooth, flashlight. What works depends on the phone and browser
+// Translator
+(()=>{
+el('h2','','Translate',page);
+const card=el('div','box note','',page),row=el('div','','',card);row.style.cssText='display:grid;grid-template-columns:1fr auto 1fr;gap:6px';
+const from=el('select','','',row),swap=el('button','chip','⇄',row),to=el('select','','',row);swap.setAttribute('aria-label','Swap languages');
+from.setAttribute('aria-label','From');to.setAttribute('aria-label','To');
+const names=new Intl.DisplayNames(['en'],{type:'language'});
+const list='af am ar az be bg bn bs ca ceb cs cy da de el en es et eu fa fi fil fr ga gl gu ha haw he hi hr ht hu hy id ig is it ja jv ka kk km kn ko ku ky lo lt lv mg mi mk ml mn mr ms mt my ne nl no ny or pa pl ps pt ro ru rw sd si sk sl sm so sq sr su sv sw ta te tg th tk tr tt ug uk ur uz vi xh yi yo yue zh-Hans zh-Hant zu ilo pam war'.split(' ').map(c=>[c,names.of(c)]).sort((a,b)=>a[1].localeCompare(b[1]));
+el('option','','Detect language',from).value='';
+for(const s of [from,to]){list.forEach(([c,n])=>el('option','',n,s).value=c);s.style.cssText='min-width:0;width:100%;font:inherit;padding:8px;background:var(--card);color:var(--ink)'}
+from.value=get('trFrom')??'en';to.value=get('trTo')||'fil';
+const area=hint=>{const a=el('textarea','','',card);a.rows=4;a.placeholder=hint;a.setAttribute('aria-label',hint);a.style.cssText='display:block;width:100%;margin-top:8px;font:inherit;padding:8px;background:var(--card);color:var(--ink)';a.ontouchstart=e=>e.stopPropagation();return a};
+const input=area('Type here'),go=el('button','chip w','Translate',card),output=area('Translation');input.maxLength=1500;output.readOnly=true;
+const copy=el('button','chip','Copy',card),state=el('small','',' Made by AI, so check anything important.',card);
+let n=0;
+const save=()=>{set('trFrom',from.value);set('trTo',to.value);swap.disabled=!from.value;swap.style.opacity=from.value?1:.4};save();
+async function run(){
+  const text=input.value.trim(),mine=++n;if(!text){output.value='';return}
+  output.value='Translating…';
+  try{const r=await fetch('/api/translate',{method:'POST',body:JSON.stringify({text,from:from.value,to:to.value})});if(!r.ok)throw 0;const d=await r.json();if(mine===n)output.value=d.text}
+  catch(e){if(mine===n)output.value='Couldn’t translate. Try again, or tomorrow if today’s free limit is used up.'}
+}
+go.onclick=run;
+from.onchange=to.onchange=()=>{save();if(input.value.trim())run()};
+swap.onclick=()=>{[from.value,to.value]=[to.value,from.value];if(output.value&&!/^(Translating|Couldn’t)/.test(output.value))input.value=output.value;save();run()};
+copy.onclick=()=>navigator.clipboard?.writeText(output.value);
+})();
+
 el('h2','','Phone tools',page);
 const tool=name=>{const d=el('details','box note','',page);el('summary','',name,d).style.cursor='pointer';return d};
 const button=(text,to,fn)=>{const b=el('button','chip w',text,to);b.onclick=fn;return b};
