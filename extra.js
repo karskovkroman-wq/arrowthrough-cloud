@@ -20,8 +20,30 @@ const pick=t=>/steam, xbox/i.test(t)?'globe':/^steam sales/i.test(t)?'steam':/mi
 const logoImg=(text,to,cls)=>{const i=el('img',cls,'',to);i.src='data:image/png;base64,'+ICONS[pick(text)];i.alt='';return i};
 document.querySelectorAll('.go').forEach(b=>logoImg(b.textContent,b,'ico'));
 
+// Roblox top 10, from this site's /api/roblox
+let rbx=null,rbxAt=0;
+function drawRoblox(to){
+  to.textContent='';
+  if(!rbx?.games?.length){el('p','chip','Couldn’t load Roblox games right now',to)}
+  else{
+    rbx.games.forEach((g,i)=>{const a=el('a','box card','',to);a.style.marginTop='8px';a.href='https://www.roblox.com/games/'+g.place;a.target='_blank';a.rel='noopener';
+      if(g.image){const p=el('img','','',a);p.src=g.image;p.alt='';p.loading='lazy';p.style.width='76px'}
+      const d=el('div','',(i+1)+'. '+g.name,a);el('small','',Number(g.players||0).toLocaleString()+' playing',d)});
+    el('p','note','Updated '+new Date(rbx.at).toLocaleString(),to);
+  }
+  const all=el('a','chip','See all on Roblox Charts ↗',to);all.href='https://www.roblox.com/charts';all.target='_blank';all.rel='noopener';all.style.cssText='display:inline-block;margin-top:8px';
+}
+async function loadRoblox(to){
+  if(rbx)drawRoblox(to);else el('p','chip','Loading…',to);
+  if(Date.now()-rbxAt<3e5)return;
+  try{const r=await fetch('/api/roblox');if(!r.ok)throw 0;rbx=await r.json();if(rbx.games.length)rbxAt=Date.now()}catch(e){}
+  drawRoblox(to);
+}
+
 // Countdowns and app links, placed under Epic games
 window.xToday=to=>{
+  el('h2','','Roblox: most played now',to);
+  loadRoblox(el('div','','',to));
   for(const [group,list] of Object.entries(EVENTS)){
     el('h2','',group,to);
     const live=list.filter(e=>Date.parse(e[2])>Date.now());
@@ -103,11 +125,11 @@ el('h2','','World map',page);
 const openMap=el('button','chip w','Open world map',page),box=el('dialog','','',document.body);
 box.style.cssText='width:96vw;max-width:900px;padding:8px';
 el('button','chip','Close',box).onclick=()=>box.close();
-const seek=el('input','q w','',box);seek.placeholder='City, or lat, lon — press Enter';
+const seek=el('input','q w','',box);seek.placeholder='Address, city or lat, lon — press Enter';
 const hits=el('div','','',box),holder=el('div','','',box);holder.style.cssText='height:55vh;margin-top:8px';
 const coords=el('p','note','Tap the map to get coordinates',box),copy=el('button','chip','Copy coordinates',box);
 copy.hidden=true;
-let map,pin,loading,picked='';
+let map,pin,loading,picked='',searched=0;
 const load=()=>loading||=new Promise((ok,no)=>{
   const css=el('link','','',document.head);css.rel='stylesheet';css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
   const js=el('script','','',document.head);js.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
@@ -133,11 +155,15 @@ seek.onkeydown=async e=>{
   const v=seek.value.trim();if(e.key!=='Enter'||!v)return;
   const m=v.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
   if(m&&Math.abs(m[1])<=90&&Math.abs(m[2])<=180){hits.textContent='';return go(+m[1],+m[2],15)}
+  // OpenStreetMap's Nominatim finds street addresses. Its rules: at most 1 search a second, only when the person asks
+  if(Date.now()-searched<1100)return;searched=Date.now();
   hits.textContent='Searching…';
-  try{const d=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=4&name='+encodeURIComponent(v))).json();
-    hits.textContent=d.results?'':'No place found';
-    (d.results||[]).forEach(p=>{const b=el('button','chip w',[p.name,p.admin1,p.country].filter(Boolean).join(', '),hits);
-      b.onclick=()=>{hits.textContent='';go(p.latitude,p.longitude,12)}});
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=4&q='+encodeURIComponent(v));
+    if(!r.ok)throw 0;const d=await r.json();
+    hits.textContent=d.length?'':'No place found. Try just the street and city.';
+    const show=p=>{if(!map)return;const [s,n,w,e]=p.boundingbox.map(Number);map.fitBounds([[s,w],[n,e]],{maxZoom:18});mark(+p.lat,+p.lon)};
+    if(d.length===1)return show(d[0]);
+    d.forEach(p=>{const b=el('button','chip w',p.display_name,hits);b.onclick=()=>{hits.textContent='';show(p)}});
   }catch(x){hits.textContent='Search failed. Try again.'}
 };
 copy.onclick=async()=>{try{await navigator.clipboard.writeText(picked);copy.textContent='Copied'}catch(e){copy.textContent='Couldn’t copy'}};
@@ -151,6 +177,34 @@ run.onclick=()=>{
   const a=el('a','chip','Provided by OpenSpeedTest.com',speed);a.href='https://openspeedtest.com';a.target='_blank';a.rel='noopener';
   run.textContent='Close speed test';
 };
+
+// Apps and Browser
+el('h2','','Apps and Browser',page);
+const web=el('input','q','',page);web.type='search';web.placeholder='Search with Brave…';web.setAttribute('aria-label','Search with Brave');
+const brave=el('a','chip w','Open Brave Search ↗',page);brave.style.display='block';brave.target='_blank';brave.rel='noopener';
+const braveUrl=()=>{const v=web.value.trim();brave.href=v?'https://search.brave.com/search?q='+encodeURIComponent(v):'https://search.brave.com/'};
+braveUrl();web.oninput=braveUrl;web.onkeydown=e=>{if(e.key==='Enter')brave.click()};
+// Musify: the version comes from its official GitHub releases
+const app=el('div','box note','',page);el('b','','Musify (free music app, Android)',app);
+const ver=el('p','','Checking for updates…',app);
+const apk=el('a','chip','Download APK',app);apk.href='https://github.com/gokadzev/Musify/releases/latest/download/Musify.apk';apk.target='_blank';apk.rel='noopener';apk.style.display='inline-block';
+const info=el('a','chip','What’s new on GitHub ↗',app);info.href='https://github.com/gokadzev/Musify/releases/latest';info.target='_blank';info.rel='noopener';info.style.cssText='display:inline-block;margin-left:6px';
+let latest=null;
+function showVersion(){
+  if(!latest){ver.textContent='Couldn’t check the version. Download still gets the latest.';return}
+  const had=get('musify'),date=new Date(latest.at).toLocaleDateString();
+  ver.textContent=(had&&had!==latest.tag?'🔴 New update: ':had?'✓ You tapped download for the latest: ':'Latest version: ')+latest.tag+' · '+date;
+}
+apk.addEventListener('click',()=>{if(latest){set('musify',latest.tag);showVersion()}});
+async function musify(){
+  const c=get('musifyLatest');
+  if(c&&Date.now()-c.checked<36e5){latest=c;return showVersion()}
+  try{const r=await fetch('https://api.github.com/repos/gokadzev/Musify/releases/latest');if(!r.ok)throw 0;const d=await r.json();
+    latest={tag:d.tag_name,at:d.published_at,checked:Date.now()};set('musifyLatest',latest)}
+  catch(e){latest=c}
+  showVersion();
+}
+musify();
 
 // Ban check: the edge function answers 403 to banned visitors
 let banned=false;

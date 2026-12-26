@@ -53,6 +53,29 @@ async function feed(env) {
   return body;
 }
 
+// Roblox "Top Playing Now" chart. Roblox doesn't officially document it, so keep the last good copy
+async function roblox(env) {
+  const saved = await env.DATA?.get('roblox', 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < 9e5) return saved;
+  try {
+    const d = await (await get(`https://apis.roblox.com/explore-api/v1/get-sort-content?sessionId=${crypto.randomUUID()}&sortId=top-playing-now&device=computer&country=all`)).json();
+    const games = (d.games || []).filter(g => g.universeId && g.rootPlaceId && g.name && !g.isSponsored)
+      .sort((a,b) => b.playerCount - a.playerCount).slice(0,10)
+      .map(g => ({ id: g.universeId, place: g.rootPlaceId, name: g.name, players: g.playerCount }));
+    if (!games.length) throw new Error('No games');
+    // pictures are optional: the list still shows if they fail
+    const t = await get(`https://thumbnails.roblox.com/v1/games/icons?universeIds=${games.map(g => g.id).join(',')}&size=150x150&format=Png&isCircular=false`)
+      .then(r => r.json()).catch(() => null);
+    for (const g of games) g.image = t?.data?.find(i => i.targetId === g.id)?.imageUrl || null;
+    const body = { at: Date.now(), games };
+    await env.DATA?.put('roblox', JSON.stringify(body)).catch(() => {});
+    return body;
+  } catch (e) {
+    console.error(e);
+    return saved || { at: null, games: [] };
+  }
+}
+
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('');
 const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Phone' : 'Computer') + ' · ' +
   (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
@@ -77,6 +100,7 @@ export default {
       if (bans.includes(id)) return new Response('You are banned from this site.', { status: 403 });
       if (path === '/api/geo') return json({ city: cf.city, lat: cf.latitude && +cf.latitude, lon: cf.longitude && +cf.longitude });
       if (path === '/api/ping') return json({ ok: true });
+      if (path === '/api/roblox') return json(await roblox(env));
       if (path === '/api/feed') return json(await feed(env));
       if (req.method === 'GET' && (path === '/' || path === '/index.html') && env.DATA) {
         const now = Date.now();

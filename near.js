@@ -54,16 +54,23 @@ const overpass=async q=>(await get('https://overpass-api.de/api/interpreter?data
 }).filter(p=>p.lat!=null);
 const around=r=>{const a=`(around:${r},${me.lat},${me.lon})`;return `nwr${a}[shop][name];nwr${a}[amenity~"^(restaurant|cafe|fast_food|bar|pharmacy|hospital|clinic|bank|atm|fuel|police|marketplace|toilets|cinema|library)$"];nwr${a}[tourism~"^(hotel|hostel|attraction|museum|guest_house)$"];nwr${a}[leisure=park][name];`};
 
+// forgives doubled letters and missing apostrophes: "jolibee" finds Jollibee, "mcdonalds" finds McDonald's
+const loose=q=>q.toLowerCase().replace(/['’]/g,'').replace(/(.)\1+/gu,'$1').split(/[ -]+/).map(word=>[...word].map(c=>c+'+').join("('|’)?")).join('[ _-]*');
 async function search(){
   if(!me||busy)return;busy=true;fetched=Date.now();from=me;const q=query;
   status.textContent=q?'Searching…':'Looking around you…';
   try{
     let found;
     if(q){
-      const a=`(around:5000,${me.lat},${me.lon})`,w=q.replace(/ /g,'[ _]');
-      found=await overpass(/^(store|shop)s?$/i.test(q)?`nwr(around:1500,${me.lat},${me.lon})[shop];`:`nwr${a}[name~"${w}",i];nwr${a}[amenity~"${w}",i];nwr${a}[shop~"${w}",i];nwr${a}[tourism~"${w}",i];`);
-      if(!found.length){ // a place farther away
-        const d=await get('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&viewbox='+[me.lon-.5,me.lat+.5,me.lon+.5,me.lat-.5]+'&q='+encodeURIComponent(q));
+      const w=loose(q),shops=/^(store|shop)s?$/i.test(q);
+      // nearest first: widen the circle only while there are fewer than 5 matches
+      for(const r of [1500,5000,20000]){
+        const a=`(around:${r},${me.lat},${me.lon})`;
+        found=await overpass(shops?`nwr${a}[shop];`:`nwr${a}[name~"${w}",i];nwr${a}[brand~"${w}",i];`+(r<20000?`nwr${a}[amenity~"${w}",i];nwr${a}[shop~"${w}",i];nwr${a}[tourism~"${w}",i];`:''));
+        if(found.length>=5||(shops&&found.length))break;
+      }
+      if(!found.length){ // a place farther away, but never beyond about 50 km
+        const d=await get('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&bounded=1&viewbox='+[me.lon-.45,me.lat+.45,me.lon+.45,me.lat-.45]+'&q='+encodeURIComponent(q));
         found=d.map(p=>({id:'n'+p.place_id,name:p.display_name,kind:p.type.replace(/_/g,' '),lat:+p.lat,lon:+p.lon}));
       }
     }else{
