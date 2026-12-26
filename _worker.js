@@ -185,6 +185,37 @@ async function deals(env, cf) {
   }
 }
 
+// Paid Steam games that are free to keep right now. Steam gives the list; GamerPower gives the end date when it has one
+async function freebies(env, cf) {
+  const cc = /^[A-Z]{2}$/.test(cf.country || '') && cf.country !== 'XX' ? cf.country : 'US';
+  const saved = await env.DATA?.get('free:' + cc, 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < 18e5) return saved;
+  try {
+    const found = await (await get(`https://store.steampowered.com/search/results/?maxprice=free&specials=1&category1=998&json=1&count=25&l=english&cc=${cc}`)).json();
+    if (!Array.isArray(found.items)) throw new Error('Bad list');
+    const list = found.items.map(g => ({ id: g.logo?.match(/\/apps\/(\d+)\//)?.[1], name: g.name, small: g.logo })).filter(g => g.id);
+    let games = [];
+    if (list.length) {
+      const prices = await (await get(`https://store.steampowered.com/api/appdetails?appids=${list.map(g => g.id).join(',')}&filters=price_overview&cc=${cc}`)).json();
+      // only games that normally cost money and are 100% off
+      games = list.map(g => { const p = prices[g.id]?.data?.price_overview; return p?.discount_percent === 100 && p.initial > 0 && { ...g, was: p.initial_formatted }; }).filter(Boolean);
+      const extra = await get('https://www.gamerpower.com/api/giveaways?platform=steam&type=game').then(r => r.json()).catch(() => []);
+      const plain = s => String(s).replace(/\(.*?\)|giveaway/gi, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+      for (const g of games) {
+        const end = Array.isArray(extra) && extra.find(x => plain(x.title) === plain(g.name))?.end_date;
+        g.until = Date.parse(String(end).replace(' ', 'T') + 'Z') || null;
+      }
+      games = games.filter(g => !g.until || g.until > Date.now()).slice(0, 5);
+    }
+    const body = { at: Date.now(), games };
+    await env.DATA?.put('free:' + cc, JSON.stringify(body)).catch(() => {});
+    return body;
+  } catch (e) {
+    console.error(e);
+    return saved || { at: null, games: [] };
+  }
+}
+
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('');
 const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Phone' : 'Computer') + ' · ' +
   (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
@@ -207,7 +238,7 @@ export default {
       }
       const bans = await env.DATA?.get('bans', 'json').catch(() => null) || [];
       if (bans.includes(id)) return new Response('You are banned from this site.', { status: 403 });
-      if (path === '/api/geo') return json({ city: cf.city, lat: cf.latitude && +cf.latitude, lon: cf.longitude && +cf.longitude });
+      if (path === '/api/geo') return json({ country: cf.country, city: cf.city, lat: cf.latitude && +cf.latitude, lon: cf.longitude && +cf.longitude });
       if (path === '/api/ping') return json({ ok: true });
       if (path === '/api/roblox') return json(await roblox(env));
       if (path === '/api/steam') return json(await steam(env));
@@ -215,6 +246,7 @@ export default {
         .then(json, e => new Response('Local news failed. ' + e.message, { status: 502 }));
       if (path === '/api/holidays') return await holidays(cf, url.searchParams.get('cc'))
         .catch(e => new Response('Holidays failed. ' + e.message, { status: 502 }));
+      if (path === '/api/free') return json(await freebies(env, cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);
       if (path === '/api/feed') return json(await feed(env));

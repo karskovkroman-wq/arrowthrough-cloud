@@ -95,6 +95,21 @@ async function dealsList(to){
     el('p','note','Checked '+new Date(dealData.at).toLocaleString(),box)}
   outLink('See all Steam sales ↗','https://store.steampowered.com/search/?specials=1&filter=topsellers',box);
 }
+let freeData;
+async function freeList(to){
+  const box=fold('Steam: paid games free to keep',to);
+  try{if(!freeData||Date.now()-freeData.got>9e5){const r=await fetch('/api/free');if(!r.ok)throw 0;const d=await r.json();if(!d.at)throw 0;freeData={...d,got:Date.now()}}}catch(e){}
+  box.textContent='';
+  if(!freeData)return void el('p','chip','Couldn’t check free games right now',box);
+  const games=freeData.games.filter(g=>!g.until||g.until>Date.now());
+  if(!games.length)el('p','chip','No paid games are free on Steam right now',box);
+  games.forEach(g=>{const a=el('a','box card','',box);a.style.marginTop='8px';a.href='https://store.steampowered.com/app/'+g.id;a.target='_blank';a.rel='noopener';
+    const p=el('img','','',a);p.alt='';p.style.cssText='width:110px;height:52px;object-fit:cover;align-self:center';
+    p.onerror=()=>{p.onerror=()=>p.remove();p.src=g.small};p.src='https://cdn.cloudflare.steamstatic.com/steam/apps/'+g.id+'/header.jpg';
+    const t=el('div','',g.name,a);el('small','','Free · was '+g.was,t);
+    const when=el('small','','End date: check the Steam page',t);if(g.until){when.dataset.end=g.until;when.dataset.label='Ends in '}});
+  const n=el('p','note','Checked '+new Date(freeData.at).toLocaleString()+'. End dates from ',box);outLink('GamerPower ↗','https://www.gamerpower.com',n);
+}
 const win=el('dialog','','',document.body);
 async function readWiki(a){
   const title=a.titles.normalized;win.textContent='';
@@ -125,19 +140,21 @@ async function wikiList(to){
 
 // Shortcut buttons at the top of Today. "More" pops up everything on the tab
 const jumpWin=el('dialog','','',document.body);
-function jumpBar(to){
+function jumpBar(to,heading,first){
   to.querySelector('.jump')?.remove();
   const parts=[...to.querySelectorAll('h2,summary')];if(!parts.length)return;
   const go=part=>{jumpWin.close();if(part.tagName==='SUMMARY')part.parentNode.open=true;part.style.scrollMarginTop='16px';part.scrollIntoView()};
   const bar=el('div','jump','');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px';
-  for(const [label,start] of [['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']]){
+  for(const [label,start] of first){
     const part=parts.find(p=>p.textContent.startsWith(start));if(part)el('button','chip',label,bar).onclick=()=>go(part)}
   el('button','chip','More',bar).onclick=()=>{
-    jumpWin.textContent='';el('button','chip','Close',jumpWin).onclick=()=>jumpWin.close();el('h2','','On Today',jumpWin);
+    jumpWin.textContent='';el('button','chip','Close',jumpWin).onclick=()=>jumpWin.close();el('h2','',heading,jumpWin);
     parts.forEach(part=>{const b=el('button','chip w',part.textContent,jumpWin);b.style.cssText='display:block;width:100%;margin-top:8px';b.onclick=()=>go(part)});
     jumpWin.showModal()};
   to.prepend(bar);
 }
+// Tools gets the same buttons. New sections show up under "More" by themselves
+setTimeout(()=>jumpBar(page,'In Tools',[['Calendar','Calendar'],['Weather','Weather'],['Translate','Translate']]));
 
 
 window.xToday=to=>{
@@ -148,8 +165,8 @@ window.xToday=to=>{
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   }
-  dealsList(to);wikiList(to);
-  setTimeout(()=>jumpBar(to)); // waits until the whole Today tab is drawn
+  freeList(to);dealsList(to);wikiList(to);
+  setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}
   tick();
@@ -416,6 +433,99 @@ async function musify(){
 musify();
 
 // Phone tools: QR, NFC, Bluetooth, flashlight. What works depends on the phone and browser
+// Radio from Radio Browser, a free community list. The player sits outside the tabs, so it keeps playing until closed
+(()=>{
+el('h2','','Radio',page);
+const card=el('div','box note','',page),country=el('select','','',card),name=el('input','q','',card),go=el('button','chip w','Search stations',card),list=el('div','','',card);
+country.setAttribute('aria-label','Radio country');country.style.cssText='width:100%;font:inherit;padding:8px;margin-bottom:8px;background:var(--card);color:var(--ink)';
+el('option','','All countries',country).value='';name.placeholder='Station name (optional)';name.setAttribute('aria-label','Station name');go.style.marginTop='8px';
+const audio=el('audio','','',document.body),bar=el('div','box','',document.body),label=el('span','','',bar),toggle=el('button','chip','Pause',bar),stop=el('button','chip','Close',bar);
+bar.hidden=true;bar.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:20;gap:6px;align-items:center;padding:8px;background:var(--card)';
+label.style.cssText='flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
+const showBar=on=>{bar.hidden=!on;bar.style.display=on?'flex':'none'};showBar(false);
+let station='';
+const say=text=>{label.textContent=text};
+function close(){station='';audio.pause();audio.removeAttribute('src');audio.load();showBar(false)}
+function play(s){
+  station=s.name.trim();showBar(true);say('Loading '+station+'…');audio.src=s.url_resolved;
+  audio.play().catch(()=>{if(station===s.name.trim())say('Couldn’t play '+station)});
+  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:station,artist:s.country||'Radio'});
+  api('url/'+s.stationuuid).catch(()=>{}); // tells Radio Browser the station was played
+}
+audio.onplaying=()=>{say('▶ '+station);toggle.textContent='Pause'};
+audio.onpause=()=>{if(station){say('Paused: '+station);toggle.textContent='Play'}};
+audio.onerror=()=>{if(station)say('Couldn’t play '+station+'. Try another.')};
+// a live station starts again from "now" after a pause
+toggle.onclick=()=>{if(audio.paused){audio.load();audio.play().catch(()=>say('Couldn’t play '+station))}else audio.pause()};
+stop.onclick=close;
+// several copies of the list exist; if one is down the next is tried
+async function api(path){
+  for(const host of ['de1','de2','nl1','at1','fi1'])try{const r=await fetch('https://'+host+'.api.radio-browser.info/json/'+path,{signal:AbortSignal.timeout(8000)});if(r.ok)return await r.json()}catch(e){}
+  throw 0;
+}
+let n=0;
+async function search(){
+  const mine=++n;list.textContent='Loading stations…';
+  try{
+    const found=await api('stations/search?hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=60&countrycode='+country.value+'&name='+encodeURIComponent(name.value.trim()));
+    if(mine!==n)return;list.textContent='';
+    const seen=new Set(),good=found.filter(s=>!s.hls&&/^https:/.test(s.url_resolved)&&!seen.has(s.name.trim().toLowerCase())&&seen.add(s.name.trim().toLowerCase())).slice(0,25);
+    if(!good.length)el('p','','No stations found',list);
+    good.forEach(s=>{const b=el('button','chip w','▶ '+s.name.trim()+(country.value?'':' · '+(s.countrycode||'')),list);b.style.cssText='display:block;width:100%;margin-top:8px;text-align:left';b.onclick=()=>play(s)});
+    el('small','','Stations from Radio Browser. Some may be offline.',list);
+  }catch(e){if(mine===n)list.textContent='Couldn’t load stations. Tap Search to try again.'}
+}
+go.onclick=search;country.onchange=search;name.onkeydown=e=>{if(e.key==='Enter')search()};
+// loads only when you first open Tools, starting with your country
+let started=false;
+async function start(){
+  if(started||!page.classList.contains('on'))return;started=true;
+  const [geo,all]=await Promise.all([fetch('/api/geo').then(r=>r.json()).catch(()=>({})),api('countries?hidebroken=true').catch(()=>[])]);
+  const names=new Intl.DisplayNames(['en'],{type:'region'});
+  [...new Set(all.map(c=>c.iso_3166_1).filter(c=>/^[A-Z]{2}$/.test(c)))].map(c=>[c,names.of(c)]).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([c,t])=>el('option','',t,country).value=c);
+  if([...country.options].some(o=>o.value===geo.country))country.value=geo.country;
+  search();
+}
+new MutationObserver(start).observe(page,{attributes:true,attributeFilter:['class']});start();
+})();
+
+// Currency converter. Rates from ExchangeRate-API, which updates once a day
+(()=>{
+el('h2','','Currency',page);
+const card=el('div','box note','',page),amount=el('input','q','',card),row=el('div','','',card);
+amount.type='number';amount.inputMode='decimal';amount.value=1;amount.setAttribute('aria-label','Amount');
+row.style.cssText='display:grid;grid-template-columns:1fr auto 1fr;gap:6px;margin-top:8px';
+const from=el('select','','',row),swap=el('button','chip','⇄',row),to=el('select','','',row),out=el('b','','Loading rates…',card),info=el('small','','',card);
+from.setAttribute('aria-label','From currency');to.setAttribute('aria-label','To currency');swap.setAttribute('aria-label','Swap currencies');
+for(const s of [from,to])s.style.cssText='min-width:0;width:100%;font:inherit;padding:8px;background:var(--card);color:var(--ink)';
+out.style.cssText='display:block;margin:10px 0;font-size:1.3rem';info.style.display='block';
+const HOME={PH:'PHP',US:'USD',GB:'GBP',CA:'CAD',AU:'AUD',NZ:'NZD',JP:'JPY',KR:'KRW',CN:'CNY',HK:'HKD',TW:'TWD',SG:'SGD',MY:'MYR',ID:'IDR',TH:'THB',VN:'VND',IN:'INR',PK:'PKR',BD:'BDT',AE:'AED',SA:'SAR',QA:'QAR',KW:'KWD',IL:'ILS',TR:'TRY',RU:'RUB',UA:'UAH',PL:'PLN',CZ:'CZK',HU:'HUF',RO:'RON',BG:'EUR',SE:'SEK',NO:'NOK',DK:'DKK',CH:'CHF',BR:'BRL',MX:'MXN',AR:'ARS',CL:'CLP',CO:'COP',PE:'PEN',ZA:'ZAR',EG:'EGP',NG:'NGN',KE:'KES',MA:'MAD'};
+'AT BE HR CY EE FI FR DE GR IE IT LV LT LU MT NL PT SK SI ES'.split(' ').forEach(c=>HOME[c]='EUR');
+let data=get('fx'),home;
+const names=new Intl.DisplayNames(['en'],{type:'currency'});
+function calc(){
+  if(!data)return;const v=amount.value===''?NaN:+amount.value;
+  out.textContent=isFinite(v)?new Intl.NumberFormat(undefined,{style:'currency',currency:to.value}).format(v/data.rates[from.value]*data.rates[to.value]):'Type an amount';
+}
+function fill(){
+  if(!data)return;
+  const saved=get('fxPick'),first=data.rates[home]?home:'USD',a=saved?.[0]||first,b=saved?.[1]||(first==='USD'?'PHP':'USD');
+  for(const s of [from,to]){s.textContent='';Object.keys(data.rates).forEach(c=>el('option','',c+' · '+names.of(c),s).value=c)}
+  from.value=a;to.value=b;calc();
+  info.textContent=(home?'Your location looks like '+home+'. ':'')+'Rates updated '+new Date(data.updated).toLocaleDateString()+'. Banks charge a bit more. ';
+  const l=el('a','','Rates by Exchange Rate API',info);l.href='https://www.exchangerate-api.com';l.target='_blank';l.rel='noopener';
+}
+async function refresh(){
+  if(!data||Date.now()-data.got>36e5)try{const d=await(await fetch('https://open.er-api.com/v6/latest/USD')).json();if(d.result!=='success')throw 0;
+    data={rates:d.rates,updated:d.time_last_update_unix*1000,got:Date.now()};set('fx',data);fill()}catch(e){if(!data)out.textContent='Couldn’t load rates. Reload to try again.'}
+}
+const pick=()=>{set('fxPick',[from.value,to.value]);calc()};
+from.onchange=to.onchange=pick;amount.oninput=calc;
+swap.onclick=()=>{[from.value,to.value]=[to.value,from.value];pick()};
+fill();refresh();setInterval(refresh,36e5);
+fetch('/api/geo').then(r=>r.json()).then(d=>{home=HOME[d.country];fill()}).catch(()=>{});
+})();
+
 // Translator
 (()=>{
 el('h2','','Translate',page);
@@ -427,9 +537,10 @@ const list='af am ar az be bg bn bs ca ceb cs cy da de el en es et eu fa fi fil 
 el('option','','Detect language',from).value='';
 for(const s of [from,to]){list.forEach(([c,n])=>el('option','',n,s).value=c);s.style.cssText='min-width:0;width:100%;font:inherit;padding:8px;background:var(--card);color:var(--ink)'}
 from.value=get('trFrom')??'en';to.value=get('trTo')||'fil';
-const area=hint=>{const a=el('textarea','','',card);a.rows=4;a.placeholder=hint;a.setAttribute('aria-label',hint);a.style.cssText='display:block;width:100%;margin-top:8px;font:inherit;padding:8px;background:var(--card);color:var(--ink)';a.ontouchstart=e=>e.stopPropagation();return a};
+const area=hint=>{const a=el('textarea','','',card);a.rows=4;a.placeholder=hint;a.setAttribute('aria-label',hint);a.style.cssText='display:block;box-sizing:border-box;resize:none;width:100%;margin-top:8px;font:inherit;padding:8px;background:var(--card);color:var(--ink)';a.ontouchstart=e=>e.stopPropagation();return a};
 const input=area('Type here'),go=el('button','chip w','Translate',card),output=area('Translation');input.maxLength=1500;output.readOnly=true;
-const copy=el('button','chip','Copy',card),state=el('small','',' Made by AI, so check anything important.',card);
+const copy=el('button','chip','Copy',card);copy.style.margin='12px 8px 0 0';
+const state=el('small','',' Made by AI, so check anything important.',card);
 let n=0;
 const save=()=>{set('trFrom',from.value);set('trTo',to.value);swap.disabled=!from.value;swap.style.opacity=from.value?1:.4};save();
 async function run(){
@@ -586,4 +697,28 @@ async function admin(action='list',target){
 }
 let taps=[];
 logo.onclick=()=>{const n=Date.now();taps=[...taps.filter(t=>n-t<3000),n];if(taps.length<5)return;taps=[];key='';admin();dlg.showModal()};
+
+// Favourites on Links: tap a star to keep that card at the top. Saved on this phone only
+setTimeout(()=>{
+  const list=document.getElementById('list'),all=Object.values(GROUPS).flat(),cards=[...list.querySelectorAll('.item > .go')];
+  const top=el('div','group',''),nav=list.querySelector('nav.jump');el('h2','','Favourites',top);nav.after(top);
+  const chip=el('button','chip','★ Favourites','');chip.type='button';chip.onclick=()=>top.scrollIntoView({block:'start'});nav.prepend(chip);
+  let favs=get('favs')||[];
+  const stars=cards.map((go,i)=>{
+    const item=go.parentNode,url=all[i][1],b=el('button','','',item);b.type='button';item.style.position='relative';
+    b.style.cssText='position:absolute;top:0;right:0;z-index:2;background:none;border:0;color:var(--ink);font-size:1.4rem;line-height:1;padding:4px;cursor:pointer';
+    b.onclick=()=>{favs=favs.includes(url)?favs.filter(u=>u!==url):[...favs,url];set('favs',favs);paint()};
+    return {b,go,url,name:all[i][0],search:item.dataset.s};
+  });
+  function paint(){
+    top.querySelectorAll('.item').forEach(e=>e.remove());
+    stars.forEach(s=>{const on=favs.includes(s.url);s.b.textContent=on?'★':'☆';s.b.setAttribute('aria-label',(on?'Remove from favourites: ':'Add to favourites: ')+s.name)});
+    favs.forEach(url=>{const s=stars.find(x=>x.url===url);if(!s)return;
+      const item=el('section','item','',top);item.dataset.s=s.search;item.style.position='relative';
+      const go=s.go.cloneNode(true);go.removeAttribute('aria-expanded');go.onclick=()=>window.open(url,'_blank','noopener');item.append(go);
+      const off=s.b.cloneNode(true);off.onclick=s.b.onclick;item.append(off)});
+    const none=!top.querySelector('.item');top.hidden=chip.hidden=none;
+  }
+  paint();
+});
 })();
