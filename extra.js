@@ -146,7 +146,7 @@ function jumpBar(to,heading,first){
   const go=part=>{jumpWin.close();if(part.tagName==='SUMMARY')part.parentNode.open=true;part.style.scrollMarginTop='16px';part.scrollIntoView()};
   const bar=el('div','jump','');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px';
   for(const [label,start] of first){
-    const part=parts.find(p=>p.textContent.startsWith(start));if(part)el('button','chip',label,bar).onclick=()=>go(part)}
+    const part=parts.find(p=>p.textContent.includes(start));if(part)el('button','chip',label,bar).onclick=()=>go(part)}
   el('button','chip','More',bar).onclick=()=>{
     jumpWin.textContent='';el('button','chip','Close',jumpWin).onclick=()=>jumpWin.close();el('h2','',heading,jumpWin);
     parts.forEach(part=>{const b=el('button','chip w',part.textContent,jumpWin);b.style.cssText='display:block;width:100%;margin-top:8px';b.onclick=()=>go(part)});

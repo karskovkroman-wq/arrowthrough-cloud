@@ -216,6 +216,24 @@ async function freebies(env, cf) {
   }
 }
 
+// Country tab: Google Trends, news about big events and government, and GDACS disaster alerts. Saved for 30 minutes
+async function nation(env, cc) {
+  const saved = await env.DATA?.get('cty:' + cc, 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < 18e5) return saved;
+  const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(cc);
+  const items = async u => (await (await get(u)).text()).split(/<item[\s>]/).slice(1);
+  const news = q => items(`https://news.google.com/rss/search?q=${encodeURIComponent(`"${name}" ${q} when:30d`)}&hl=en-US&gl=US&ceid=US:en`)
+    .then(l => l.slice(0, 8).map(x => ({ title: tag(x, 'title'), link: tag(x, 'link'), time: Date.parse(tag(x, 'pubDate')) })).sort((a, b) => b.time - a.time)).catch(() => null);
+  const [trends, events, gov, disasters] = await Promise.all([
+    items('https://trends.google.com/trending/rss?geo=' + cc).then(l => l.slice(0, 10).map(x => ({ title: tag(x, 'title'), extra: tag(x, 'ht:approx_traffic') }))).catch(() => null),
+    news('(concert OR festival OR "world tour")'),
+    news('government announces (holiday OR national event OR summit)'),
+    items('https://www.gdacs.org/xml/rss.xml').then(l => l.filter(x => x.includes(name)).slice(0, 8).map(x => ({ title: tag(x, 'title'), link: tag(x, 'link'), time: Date.parse(tag(x, 'pubDate')) }))).catch(() => null)]);
+  const body = { at: Date.now(), trends, events, gov, disasters };
+  if (trends || events) await env.DATA?.put('cty:' + cc, JSON.stringify(body)).catch(() => {});
+  return body;
+}
+
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('');
 const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Phone' : 'Computer') + ' · ' +
   (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
@@ -246,6 +264,9 @@ export default {
         .then(json, e => new Response('Local news failed. ' + e.message, { status: 502 }));
       if (path === '/api/holidays') return await holidays(cf, url.searchParams.get('cc'))
         .catch(e => new Response('Holidays failed. ' + e.message, { status: 502 }));
+      if (path === '/api/country') { const c = url.searchParams.get('cc');
+        if (!/^[A-Z]{2}$/.test(c || '')) return new Response('Bad request', { status: 400 });
+        return json(await nation(env, c)); }
       if (path === '/api/free') return json(await freebies(env, cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);
