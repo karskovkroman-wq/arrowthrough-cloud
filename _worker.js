@@ -76,6 +76,33 @@ async function roblox(env) {
   }
 }
 
+// Steam's live "most played" chart, with names and pictures from the Steam store
+async function steam(env) {
+  const saved = await env.DATA?.get('steam', 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < 9e5) return saved;
+  try {
+    const d = await (await get('https://api.steampowered.com/ISteamChartsService/GetGamesByConcurrentPlayers/v1/')).json();
+    const top = (d.response?.ranks || []).slice(0,16), known = saved?.info || {}, info = {};
+    // names are remembered, so the store is only asked about games new to the list
+    await Promise.all(top.map(async ({ appid }) => {
+      if (known[appid]) { info[appid] = known[appid]; return; }
+      const a = await get(`https://store.steampowered.com/api/appdetails?appids=${appid}&filters=basic&l=english`).then(r => r.json()).catch(() => null);
+      const x = a?.[appid]?.data;
+      if (x?.name) info[appid] = { name: x.name, image: x.header_image || null, type: x.type };
+    }));
+    // skips tools such as Wallpaper Engine
+    const games = top.filter(g => info[g.appid]?.type === 'game').slice(0,10).map(g => ({ id: g.appid,
+      name: info[g.appid].name, image: info[g.appid].image, players: g.concurrent_in_game, peak: g.peak_in_game }));
+    if (!games.length) throw new Error('No games');
+    const body = { at: Date.now(), games, info };
+    await env.DATA?.put('steam', JSON.stringify(body)).catch(() => {});
+    return body;
+  } catch (e) {
+    console.error(e);
+    return saved || { at: null, games: [] };
+  }
+}
+
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('');
 const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Phone' : 'Computer') + ' · ' +
   (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
@@ -101,6 +128,7 @@ export default {
       if (path === '/api/geo') return json({ city: cf.city, lat: cf.latitude && +cf.latitude, lon: cf.longitude && +cf.longitude });
       if (path === '/api/ping') return json({ ok: true });
       if (path === '/api/roblox') return json(await roblox(env));
+      if (path === '/api/steam') return json(await steam(env));
       if (path === '/api/feed') return json(await feed(env));
       if (req.method === 'GET' && (path === '/' || path === '/index.html') && env.DATA) {
         const now = Date.now();

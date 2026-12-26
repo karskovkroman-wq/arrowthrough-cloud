@@ -202,7 +202,7 @@ dialog{width:min(94vw,600px);max-height:85vh;background:var(--card);color:var(--
 <script>
 (()=>{
 const el=(tag,cls,text,to)=>{const e=document.createElement(tag);e.className=cls||'';e.textContent=text||'';if(to)to.append(e);return e};
-const main=document.querySelector('main'),names=['Links','Today','News','Time','Near me'];
+const main=document.querySelector('main'),names=['Links','Today','News','Tools','Near me'];
 const today=el('section','page','',document.body),news=el('section','page','',document.body),dlg=el('dialog','','',document.body);
 const nav=el('nav','tabs','',document.body),time=el('section','page','',document.body);time.id='time';
 const near=el('section','page','',document.body);near.id='near';

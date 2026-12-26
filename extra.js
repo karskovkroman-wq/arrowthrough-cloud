@@ -20,30 +20,37 @@ const pick=t=>/steam, xbox/i.test(t)?'globe':/^steam sales/i.test(t)?'steam':/mi
 const logoImg=(text,to,cls)=>{const i=el('img',cls,'',to);i.src='data:image/png;base64,'+ICONS[pick(text)];i.alt='';return i};
 document.querySelectorAll('.go').forEach(b=>logoImg(b.textContent,b,'ico'));
 
-// Roblox top 10, from this site's /api/roblox
-let rbx=null,rbxAt=0;
-function drawRoblox(to){
-  to.textContent='';
-  if(!rbx?.games?.length){el('p','chip','Couldn’t load Roblox games right now',to)}
+// Top 10 lists for Roblox and Steam. Open each time the site is opened, and can be closed
+const CHARTS={
+  roblox:{title:'Roblox: most played now',more:'See all on Roblox Charts ↗',all:'https://www.roblox.com/charts',link:g=>'https://www.roblox.com/games/'+g.place,shape:'width:76px;height:76px'},
+  steam:{title:'Steam: most played now',more:'See all on Steam Charts ↗',all:'https://store.steampowered.com/charts/mostplayed',link:g=>'https://store.steampowered.com/app/'+g.id,shape:'width:110px;height:auto;align-self:center'}};
+document.head.insertAdjacentHTML('beforeend','<style>.fold summary{display:table;cursor:pointer;list-style:none;font-size:1.05rem;font-weight:400;margin:26px 0 4px;background:var(--card);padding:4px 12px;border:1px solid var(--ink);border-radius:4px}.fold summary::-webkit-details-marker{display:none}.fold summary::after{content:" ▸ Open";font-size:.85rem}.fold[open] summary::after{content:" ▾ Close"}</style>');
+function drawChart(k,to){
+  const c=CHARTS[k],d=c.data;to.textContent='';
+  if(!d?.games?.length)el('p','chip','Couldn’t load these games right now',to);
   else{
-    rbx.games.forEach((g,i)=>{const a=el('a','box card','',to);a.style.marginTop='8px';a.href='https://www.roblox.com/games/'+g.place;a.target='_blank';a.rel='noopener';
-      if(g.image){const p=el('img','','',a);p.src=g.image;p.alt='';p.loading='lazy';p.style.width='76px'}
-      const d=el('div','',(i+1)+'. '+g.name,a);el('small','',Number(g.players||0).toLocaleString()+' playing',d)});
-    el('p','note','Updated '+new Date(rbx.at).toLocaleString(),to);
+    d.games.forEach((g,i)=>{const a=el('a','box card','',to);a.style.marginTop='8px';a.href=c.link(g);a.target='_blank';a.rel='noopener';
+      if(g.image){const p=el('img','','',a);p.src=g.image;p.alt='';p.loading='lazy';p.style.cssText=c.shape}
+      const t=el('div','',(i+1)+'. '+g.name,a);el('small','',Number(g.players||0).toLocaleString()+' playing',t);
+      if(g.peak)el('small','','Today’s peak: '+Number(g.peak).toLocaleString(),t)});
+    el('p','note','Updated '+new Date(d.at).toLocaleString(),to);
   }
-  const all=el('a','chip','See all on Roblox Charts ↗',to);all.href='https://www.roblox.com/charts';all.target='_blank';all.rel='noopener';all.style.cssText='display:inline-block;margin-top:8px';
+  const all=el('a','chip',c.more,to);all.href=c.all;all.target='_blank';all.rel='noopener';all.style.cssText='display:inline-block;margin-top:8px';
 }
-async function loadRoblox(to){
-  if(rbx)drawRoblox(to);else el('p','chip','Loading…',to);
-  if(Date.now()-rbxAt<3e5)return;
-  try{const r=await fetch('/api/roblox');if(!r.ok)throw 0;rbx=await r.json();if(rbx.games.length)rbxAt=Date.now()}catch(e){}
-  drawRoblox(to);
+async function chart(k,page){
+  const c=CHARTS[k],fold=el('details','fold','',page);fold.open=!c.closed;
+  el('summary','',c.title,fold);
+  fold.ontoggle=()=>{if(fold.isConnected)c.closed=!fold.open};
+  const to=el('div','','',fold);
+  if(c.data)drawChart(k,to);else el('p','chip','Loading…',to);
+  if(Date.now()-(c.got||0)<3e5)return;
+  try{const r=await fetch('/api/'+k);if(!r.ok)throw 0;c.data=await r.json();if(c.data.games.length)c.got=Date.now()}catch(e){}
+  drawChart(k,to);
 }
 
 // Countdowns and app links, placed under Epic games
 window.xToday=to=>{
-  el('h2','','Roblox: most played now',to);
-  loadRoblox(el('div','','',to));
+  chart('roblox',to);chart('steam',to);
   for(const [group,list] of Object.entries(EVENTS)){
     el('h2','',group,to);
     const live=list.filter(e=>Date.parse(e[2])>Date.now());
