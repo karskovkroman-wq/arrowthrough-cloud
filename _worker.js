@@ -103,6 +103,24 @@ async function steam(env) {
   }
 }
 
+// Local headlines from Google News, for the visitor's city or one they type. Nothing is saved
+async function local(cf, typed) {
+  const cc = /^[A-Z]{2}$/.test(cf.country || '') && cf.country !== 'XX' && cf.country !== 'T1' ? cf.country : 'US';
+  const country = new Intl.DisplayNames(['en'], { type: 'region' }).of(cc);
+  const find = async q => (await (await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:7d')}&hl=en-${cc}&gl=${cc}&ceid=${cc}:en`)).text())
+    .split(/<item[\s>]/).slice(1,31).map(x => {
+      const source = tag(x,'source'), title = tag(x,'title');
+      return { source, title: source && title.endsWith(' - ' + source) ? title.slice(0, -source.length - 3) : title,
+        link: tag(x,'link'), time: Date.parse(tag(x,'pubDate')) };
+    }).filter(s => s.title && s.time).sort((a,b) => b.time - a.time).slice(0,8);
+  const city = typed || cf.city;
+  let place = city ? (typed ? city : `${city}, ${country}`) : country;
+  let items = await find(city ? `"${city}"` + (typed ? '' : ` ${country}`) : country);
+  // a small town may have nothing, so fall back to the country
+  if (!items.length && city && !typed) { place = country; items = await find(country); }
+  return { place, items };
+}
+
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('');
 const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Phone' : 'Computer') + ' · ' +
   (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
@@ -129,6 +147,7 @@ export default {
       if (path === '/api/ping') return json({ ok: true });
       if (path === '/api/roblox') return json(await roblox(env));
       if (path === '/api/steam') return json(await steam(env));
+      if (path === '/api/local') return json(await local(cf, (url.searchParams.get('q') || '').replace(/[^\p{L}\p{M}\p{N} ,'.-]/gu,'').trim().slice(0,60)));
       if (path === '/api/feed') return json(await feed(env));
       if (req.method === 'GET' && (path === '/' || path === '/index.html') && env.DATA) {
         const now = Date.now();

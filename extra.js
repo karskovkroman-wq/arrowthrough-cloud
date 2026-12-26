@@ -48,6 +48,33 @@ async function chart(k,page){
   drawChart(k,to);
 }
 
+// Local news, at the top of the News tab
+let localData=null,localGot=0,localPlace=get('newsPlace')||'',localAsk=0;
+function drawLocal(to){
+  to.textContent='';
+  if(!localData){el('p','chip','Couldn’t load local news right now',to);return}
+  el('p','note','Showing: '+localData.place,to);
+  if(!localData.items.length)el('p','chip','No recent local stories found',to);
+  localData.items.forEach(s=>{const a=el('a','box card','',to);a.style.marginTop='8px';if(/^https:/.test(s.link)){a.href=s.link;a.target='_blank';a.rel='noopener'}
+    const t=el('div','',s.title,a);el('small','',(s.source||'Google News')+' · '+new Date(s.time).toLocaleDateString(),t)});
+  el('p','note','Headlines from Google News',to);
+}
+async function loadLocal(to){
+  const n=++localAsk;
+  if(localData&&Date.now()-localGot<9e5)return drawLocal(to);
+  to.textContent='';el('p','chip','Loading…',to);
+  try{const r=await fetch('/api/local?q='+encodeURIComponent(localPlace));if(!r.ok)throw 0;const d=await r.json();if(n!==localAsk)return;localData=d;localGot=Date.now()}
+  catch(e){if(n!==localAsk)return;localData=null}
+  drawLocal(to);
+}
+window.xNews=to=>{
+  el('h2','','Local news',to);
+  const i=el('input','q','',to);i.placeholder='Wrong place? Type your city, press Enter';i.setAttribute('aria-label','City for local news');i.value=localPlace;
+  const list=el('div','','',to);
+  i.onkeydown=e=>{if(e.key!=='Enter')return;localPlace=i.value.trim();set('newsPlace',localPlace);localData=null;loadLocal(list)};
+  loadLocal(list);
+};
+
 // Countdowns and app links, placed under Epic games
 window.xToday=to=>{
   chart('roblox',to);chart('steam',to);
@@ -212,6 +239,115 @@ async function musify(){
   showVersion();
 }
 musify();
+
+// Phone tools: QR, NFC, Bluetooth, flashlight. What works depends on the phone and browser
+el('h2','','Phone tools',page);
+const tool=name=>{const d=el('details','box note','',page);el('summary','',name,d).style.cursor='pointer';return d};
+const button=(text,to,fn)=>{const b=el('button','chip w',text,to);b.onclick=fn;return b};
+let stream=null,scanning=0,torch=null,blink=null,camAsk=0;
+function stopCamera(){
+  camAsk++;scanning++;clearInterval(blink);blink=torch=null;
+  stream?.getTracks().forEach(t=>t.stop());stream=null;video.hidden=true;scanStop.hidden=true;light.textContent='Turn flashlight on';sos.textContent='SOS blink';
+}
+async function camera(){
+  stopCamera();const n=camAsk;
+  const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  if(n!==camAsk){s.getTracks().forEach(t=>t.stop());throw 0}
+  return stream=s;
+}
+
+// QR
+const qr=tool('QR codes: scan or make');
+const video=el('video','','',qr);video.playsInline=true;video.muted=true;video.hidden=true;video.style.cssText='width:100%;margin-top:8px';
+const scanResult=el('div','','');
+function showCode(text){
+  scanResult.textContent='';el('p','note',text,scanResult).style.wordBreak='break-all';
+  if(/^https?:\/\//i.test(text)){const a=el('a','chip','Open this link ↗',scanResult);a.href=text;a.target='_blank';a.rel='noopener';el('small','',' Check the address first.',scanResult)}
+}
+button('Scan with camera',qr,async()=>{
+  if(!window.BarcodeDetector){scanResult.textContent='This browser can’t scan. Try Chrome on Android.';return}
+  try{
+    const read=new BarcodeDetector({formats:['qr_code']});video.srcObject=await camera();const n=scanning;video.hidden=false;scanStop.hidden=false;scanResult.textContent='Point at a QR code…';await video.play();
+    while(n===scanning){const found=await read.detect(video).catch(()=>[]);if(n!==scanning)return;if(found.length){showCode(found[0].rawValue);stopCamera();return}await new Promise(r=>setTimeout(r,250))}
+  }catch(e){stopCamera();scanResult.textContent='Couldn’t open the camera. Check the camera permission.'}
+});
+const scanStop=button('Stop camera',qr,()=>{stopCamera();scanResult.textContent=''});scanStop.hidden=true;
+qr.append(scanResult);
+const qrText=el('input','q','',qr);qrText.placeholder='Text or link to turn into a QR';qrText.style.marginTop='8px';
+const qrOut=el('div','','');
+button('Make QR',qr,()=>{
+  const v=qrText.value.trim();if(!v)return qrText.focus();
+  const make=()=>{qrOut.textContent='';const d=el('div','','',qrOut);d.style.cssText='background:#fff;padding:14px;display:table;margin:8px auto';
+    try{new QRCode(d,{text:v,width:220,height:220,correctLevel:QRCode.CorrectLevel.M})}catch(e){qrOut.textContent='Too long for a QR code.'}};
+  if(window.QRCode)return make();
+  const js=el('script','','',document.head);js.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';js.onload=make;js.onerror=()=>{js.remove();qrOut.textContent='Couldn’t load the QR maker. Try again.'};
+});
+qr.append(qrOut);
+
+// NFC
+const nfc=tool('NFC tags: read or write');
+const nfcText=el('input','q','',nfc);nfcText.placeholder='Text or link to write';nfcText.style.marginTop='8px';
+const nfcOut=el('p','','');let nfcStop=null;
+async function useNfc(write){
+  if(!window.NDEFReader){nfcOut.textContent='NFC isn’t available in this browser. It needs Chrome on an Android phone with NFC.';return}
+  const v=nfcText.value.trim();if(write&&!v)return nfcText.focus();
+  nfcStop?.abort();const stop=nfcStop=new AbortController();
+  try{
+    const tag=new NDEFReader();nfcOut.textContent='Hold the tag to the back of your phone…';
+    if(write){await tag.write({records:[/^https?:\/\//i.test(v)?{recordType:'url',data:v}:{recordType:'text',data:v}]},{signal:stop.signal});nfcOut.textContent='Written ✓';return}
+    tag.onreading=e=>{const lines=[...e.message.records].map(r=>{try{return new TextDecoder(r.encoding||'utf-8').decode(r.data)}catch(x){return '('+r.recordType+' data)'}});nfcOut.textContent=lines.join(' · ')||'The tag is empty';stop.abort()};
+    tag.onreadingerror=()=>{nfcOut.textContent='Couldn’t read this tag.'};
+    await tag.scan({signal:stop.signal});
+  }catch(e){if(e.name!=='AbortError')nfcOut.textContent='NFC didn’t work. Check that NFC is on and permission is allowed.'}
+}
+button('Read a tag',nfc,()=>useNfc(false));
+button('Write to a tag (replaces what’s on it)',nfc,()=>useNfc(true));
+button('Cancel',nfc,()=>{nfcStop?.abort();nfcOut.textContent=''});
+nfc.append(nfcOut);
+
+// Bluetooth
+const bt=tool('Bluetooth check');
+const btOut=el('p','','');
+button('Choose a device',bt,async()=>{
+  if(!navigator.bluetooth){btOut.textContent='Bluetooth isn’t available in this browser.';return}
+  let device;
+  try{device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:['battery_service']})}catch(e){btOut.textContent='No device chosen. Check that Bluetooth and location are on.';return}
+  const name=device.name||'Unnamed device';btOut.textContent=name+' · connecting…';
+  try{const g=await device.gatt.connect();
+    let battery='battery not shared';
+    try{const c=await (await g.getPrimaryService('battery_service')).getCharacteristic('battery_level');battery='battery '+(await c.readValue()).getUint8(0)+'%'}catch(e){}
+    btOut.textContent=name+' · connected · '+battery;g.disconnect();
+  }catch(e){btOut.textContent=name+' · found, but it wouldn’t connect'}
+});
+bt.append(btOut);
+
+// Flashlight
+const fl=tool('Flashlight');
+const flOut=el('p','','');
+async function getTorch(){
+  const t=(await camera()).getVideoTracks()[0];
+  await new Promise(r=>setTimeout(r,300));
+  if(!t.getCapabilities?.().torch){stopCamera();throw 0}
+  return torch=t;
+}
+const set_=on=>torch?.applyConstraints({advanced:[{torch:on}]}).catch(()=>{});
+const noTorch=()=>{flOut.textContent='Couldn’t use the flashlight on this phone or browser.'};
+const light=button('Turn flashlight on',fl,async()=>{
+  if(light.textContent!=='Turn flashlight on')return stopCamera();
+  try{await getTorch();await set_(true);light.textContent='Turn flashlight off';flOut.textContent=''}catch(e){noTorch()}
+});
+const sos=button('SOS blink',fl,async()=>{
+  if(sos.textContent!=='SOS blink')return stopCamera();
+  try{await getTorch();flOut.textContent='';sos.textContent='Stop SOS';
+    // ... --- ... in 200 ms steps
+    const code='101010001110111011100010101000000';let i=0;blink=setInterval(()=>set_(code[i++%code.length]==='1'),200);
+  }catch(e){noTorch()}
+});
+fl.append(flOut);
+// release the camera and NFC when leaving
+const leave=()=>{stopCamera();nfcStop?.abort()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leave()});
+new MutationObserver(()=>{if(!page.classList.contains('on'))leave()}).observe(page,{attributes:true,attributeFilter:['class']});
 
 // Ban check: the edge function answers 403 to banned visitors
 let banned=false;

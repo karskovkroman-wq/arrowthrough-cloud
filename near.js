@@ -28,10 +28,32 @@ const far=m=>miles?(m<160?Math.round(m*3.281)+' ft':(m/1609.34).toFixed(2)+' mi'
 function update(){
   unit.textContent=miles?'Miles':'Kilometers';
   if(!me)return;
+  guideUpdate();
   places.forEach(p=>{p.m=meters(me,p);const b=bearing(me,p);
     p.info.textContent=p.kind+' · '+far(p.m)+' '+side(b);
     p.arrow.hidden=heading==null;p.arrow.style.transform=`rotate(${b-heading}deg)`});
 }
+// Guide me: arrow and distance to one place, with a buzz on arrival
+const panel=el('div','box note','',document.body);panel.hidden=true;
+panel.style.cssText='position:fixed;left:14px;right:14px;bottom:80px;z-index:30;text-align:center;border:2px solid var(--ink)';
+const gName=el('b','','',panel),gArrow=el('div','','↑',panel),gDist=el('div','','',panel),gNote=el('small','','',panel),gStop=el('button','chip w','Cancel',panel);
+gArrow.style.cssText='font-size:5rem;line-height:1.1';gDist.style.fontSize='1.8rem';gNote.style.display='block';gStop.style.textAlign='center';
+let target=null,arrived=false,awake=null;
+const stayAwake=async()=>{try{const l=await navigator.wakeLock.request('screen');if(target)awake=l;else l.release()}catch(e){}};
+function unguide(){target=null;panel.hidden=true;try{awake?.release()}catch(e){}awake=null}
+function guide(p){target=p;arrived=false;gName.textContent=p.name;panel.hidden=false;stayAwake();guideUpdate()}
+function guideUpdate(){
+  if(!target||!me)return;
+  const d=meters(me,target),b=bearing(me,target);
+  if(!arrived&&d<=20&&me.acc<=50){arrived=true;navigator.vibrate?.([400,150,400,150,800])}
+  gArrow.textContent=arrived?'✓':'↑';gArrow.style.transform=arrived||heading==null?'':`rotate(${b-heading}deg)`;
+  gArrow.hidden=!arrived&&heading==null;
+  gDist.textContent=arrived?'You’ve arrived':far(d)+' to go';
+  gNote.textContent=arrived?'GPS is approximate. Look around you.':'Head '+side(b)+' · GPS accurate to about '+far(me.acc)+(heading==null?' · No compass signal':'');
+}
+gStop.onclick=unguide;
+document.addEventListener('visibilitychange',()=>{if(target&&!document.hidden)stayAwake()});
+
 const sort=()=>places.slice().sort((a,b)=>a.m-b.m).forEach(p=>list.append(p.row));
 
 function draw(found){
@@ -43,6 +65,7 @@ function draw(found){
     top.style.display='inline-block';top.style.maxWidth='85%';
     p.info=el('small','','',p.row);p.info.style.display='block';
     const go=el('a','chip','Directions',p.row);go.href=`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${p.lat},${p.lon}`;go.target='_blank';go.rel='noopener';go.style.cssText='display:inline-block;margin-top:6px';
+    const g=el('button','chip','Guide me',p.row);g.style.margin='6px 0 0 6px';g.onclick=()=>guide(p);
     L.circleMarker([p.lat,p.lon],{radius:7,color:'#d00'}).bindTooltip(el('span','',p.name)).addTo(layer);
   });
   update();
@@ -105,6 +128,7 @@ function moved(pos){
 }
 moved.sorted=0;
 function off(message){
+  unguide();
   if(watch!=null)navigator.geolocation.clearWatch(watch);
   watch=me=seen=from=null;heading=null;fetched=0;places=[];list.textContent='';
   if(layer)layer.clearLayers();if(dot){dot.remove();dot=null}

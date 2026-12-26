@@ -236,6 +236,7 @@ function draw(){
   const prev=el('button','chip','Previous',news);prev.onclick=()=>{dlg.textContent='';const x=el('button','chip','Close',dlg);x.onclick=()=>dlg.close();
     const old=all.filter(s=>Date.now()-s.time>=864e5).sort((a,b)=>b.sources.length-a.sources.length||b.time-a.time).slice(0,60).sort((a,b)=>b.time-a.time);
     if(!old.length)el('p','','No older stories saved yet.',dlg);old.forEach(s=>story(dlg,s));dlg.showModal()};
+  window.xNews?.(news);
   el('h2','','Major today',news);
   const major=fresh.filter(s=>s.sources.length>1);if(!major.length)el('p','chip',data.news?'No story is on two sites yet':'Couldn’t load news',news);
   major.forEach(s=>story(news,s));
@@ -247,7 +248,7 @@ function tick(){document.querySelectorAll('[data-end]').forEach(e=>{const s=Math
 async function load(){if(busy)return;busy=true;
   if(!data)for(const p of [today,news]){p.textContent='';el('p','chip','Loading…',p)}
   try{const r=await fetch('/api/feed');if(!r.ok)throw 0;data=await r.json();loaded=Date.now();draw()}
-  catch(e){if(!data)for(const p of [today,news]){p.textContent='';const b=el('button','chip','Couldn’t load. Tap to retry',p);b.onclick=load}window.xToday?.(today)}
+  catch(e){if(!data)for(const p of [today,news]){p.textContent='';const b=el('button','chip','Couldn’t load. Tap to retry',p);b.onclick=load}window.xToday?.(today);window.xNews?.(news)}
   busy=false}
 setInterval(tick,1000);
 })();
