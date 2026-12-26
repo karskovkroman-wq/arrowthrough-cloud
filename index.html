@@ -194,18 +194,20 @@ main{transition:transform .35s,visibility .35s;padding-bottom:110px}
 .card{display:flex;gap:12px;padding:10px;color:inherit;text-decoration:none}
 .card img{width:100px;height:76px;object-fit:cover;flex:none}
 .card small{display:block;margin-top:3px}
-.tabs{position:fixed;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px}
+.tabs{position:fixed;left:0;right:0;flex-wrap:wrap;bottom:max(12px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px}
+.tabs .chip{padding:7px 11px;white-space:nowrap}
 .tabs [aria-current=true]{background:var(--ink);color:var(--card)}
 dialog{width:min(94vw,600px);max-height:85vh;background:var(--card);color:var(--ink);border:1px solid var(--ink);border-radius:8px;padding:12px}
 </style>
 <script>
 (()=>{
 const el=(tag,cls,text,to)=>{const e=document.createElement(tag);e.className=cls||'';e.textContent=text||'';if(to)to.append(e);return e};
-const main=document.querySelector('main'),names=['Links','Today','News','Time'];
+const main=document.querySelector('main'),names=['Links','Today','News','Time','Near me'];
 const today=el('section','page','',document.body),news=el('section','page','',document.body),dlg=el('dialog','','',document.body);
 const nav=el('nav','tabs','',document.body),time=el('section','page','',document.body);time.id='time';
+const near=el('section','page','',document.body);near.id='near';
 let at=0,loaded=0,data,busy=false;
-const show=n=>{at=Math.max(0,Math.min(3,n));main.classList.toggle('away',at>0);today.classList.toggle('on',at===1);news.classList.toggle('on',at===2);time.classList.toggle('on',at===3);
+const show=n=>{at=Math.max(0,Math.min(4,n));main.classList.toggle('away',at>0);today.classList.toggle('on',at===1);news.classList.toggle('on',at===2);time.classList.toggle('on',at===3);near.classList.toggle('on',at===4);
   [...nav.children].forEach((b,i)=>b.setAttribute('aria-current',i===at));if((at===1||at===2)&&Date.now()-loaded>3e5)load()};
 names.forEach((t,i)=>{const b=el('button','chip',t,nav);b.onclick=()=>show(i)});show(0);
 let sx,sy;
@@ -251,4 +253,5 @@ setInterval(tick,1000);
 })();
 </script>
 <script src="/extra.js"></script>
+<script src="/near.js"></script>
 </body></html>
