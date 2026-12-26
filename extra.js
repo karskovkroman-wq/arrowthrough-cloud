@@ -56,8 +56,9 @@ function drawLocal(to){
   el('p','note','Showing: '+localData.place,to);
   if(!localData.items.length)el('p','chip','No recent local stories found',to);
   localData.items.forEach(s=>{const a=el('a','box card','',to);a.style.marginTop='8px';if(/^https:/.test(s.link)){a.href=s.link;a.target='_blank';a.rel='noopener'}
-    const t=el('div','',s.title,a);el('small','',(s.source||'Google News')+' · '+new Date(s.time).toLocaleDateString(),t)});
-  el('p','note','Headlines from Google News',to);
+    if(/^https:/.test(s.image)){const p=el('img','','',a);p.src=s.image;p.alt='';p.loading='lazy';p.onerror=()=>p.remove()}
+    const t=el('div','',s.title,a);el('small','',(s.source||localData.via)+' · '+new Date(s.time).toLocaleDateString(),t)});
+  el('p','note','Headlines from '+(localData.via||'Bing News'),to);
 }
 async function loadLocal(to){
   const n=++localAsk;

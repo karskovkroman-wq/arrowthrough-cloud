@@ -110,19 +110,20 @@ async function local(cf, typed) {
   const read = async (url, sourceTag) => (await (await get(url)).text()).split(/<item[\s>]/).slice(1,31).map(x => {
     const source = tag(x,sourceTag), title = tag(x,'title');
     return { source, title: source && title.endsWith(' - ' + source) ? title.slice(0, -source.length - 3) : title,
-      link: tag(x,'link').replace(/^http:/,'https:'), time: Date.parse(tag(x,'pubDate')) };
+      link: tag(x,'link').replace(/^http:/,'https:'), time: Date.parse(tag(x,'pubDate')), image: tag(x,'News:Image').replace(/^http:/,'https:') || null };
   });
-  // Google News first. If it refuses or has nothing, try Bing News
+  // Bing News first because it has pictures. If it refuses or has nothing, try Google News
+  let via = 'Bing News';
   const find = async q => {
     const sources = [
-      [`https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:7d')}&hl=en-${cc}&gl=${cc}&ceid=${cc}:en`, 'source'],
-      [`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&setlang=en&cc=${cc}`, 'News:Source']];
+      [`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&setlang=en&cc=${cc}`, 'News:Source'],
+      [`https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:7d')}&hl=en-${cc}&gl=${cc}&ceid=${cc}:en`, 'source']];
     const errors = []; let answered = false;
     for (const [url, sourceTag] of sources) {
       try {
         const found = (await read(url, sourceTag)).filter(s => s.title && s.time > Date.now() - 7*864e5).sort((a,b) => b.time - a.time).slice(0,8);
         answered = true;
-        if (found.length) return found;
+        if (found.length) { via = url.includes('bing.com') ? 'Bing News' : 'Google News'; return found; }
       } catch (e) { errors.push(new URL(url).hostname + ': ' + e.message); }
     }
     if (!answered) throw new Error(errors.join(', '));
@@ -133,7 +134,7 @@ async function local(cf, typed) {
   let items = await find(city ? `"${city}"` + (typed ? '' : ` ${country}`) : country);
   // a small town may have nothing, so fall back to the country
   if (!items.length && city && !typed) { place = country; items = await find(country); }
-  return { place, items };
+  return { place, items, via };
 }
 
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('');
