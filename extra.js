@@ -87,7 +87,10 @@ async function dealsList(to){
   box.textContent='';
   if(!dealData)el('p','chip','Couldn’t load the sales right now',box);
   else{dealData.games.forEach(g=>{const a=el('a','box card','',box);a.style.marginTop='8px';a.href='https://store.steampowered.com/app/'+g.id;a.target='_blank';a.rel='noopener';
-      const p=el('img','','',a);p.src=g.image;p.alt='';p.loading='lazy';p.style.cssText='width:110px;height:auto;align-self:center';p.onerror=()=>p.remove();
+      // tries the big picture, then Steam's usual address, then the small one from the sale list
+      const p=el('img','','',a),tries=[g.image,'https://cdn.cloudflare.steamstatic.com/steam/apps/'+g.id+'/header.jpg',g.small].filter(Boolean);
+      p.alt='';p.loading='lazy';p.style.cssText='width:110px;height:52px;object-fit:cover;align-self:center';
+      p.onerror=()=>tries.length?p.src=tries.shift():p.remove();p.src=tries.shift();
       const t=el('div','',g.name,a);el('small','','-'+g.off+'% · '+g.now,t);el('small','','Was '+g.was,t)});
     el('p','note','Checked '+new Date(dealData.at).toLocaleString(),box)}
   outLink('See all Steam sales ↗','https://store.steampowered.com/search/?specials=1&filter=topsellers',box);
@@ -120,7 +123,23 @@ async function wikiList(to){
   el('p','note','English Wikipedia, views for '+String(wikiData.date).slice(0,10)+'. Updates daily.',box);
 }
 
-// Countdowns and app links, placed under Epic games
+// Shortcut buttons at the top of Today. "More" pops up everything on the tab
+const jumpWin=el('dialog','','',document.body);
+function jumpBar(to){
+  to.querySelector('.jump')?.remove();
+  const parts=[...to.querySelectorAll('h2,summary')];if(!parts.length)return;
+  const go=part=>{jumpWin.close();if(part.tagName==='SUMMARY')part.parentNode.open=true;part.style.scrollMarginTop='16px';part.scrollIntoView()};
+  const bar=el('div','jump','');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px';
+  for(const [label,start] of [['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']]){
+    const part=parts.find(p=>p.textContent.startsWith(start));if(part)el('button','chip',label,bar).onclick=()=>go(part)}
+  el('button','chip','More',bar).onclick=()=>{
+    jumpWin.textContent='';el('button','chip','Close',jumpWin).onclick=()=>jumpWin.close();el('h2','','On Today',jumpWin);
+    parts.forEach(part=>{const b=el('button','chip w',part.textContent,jumpWin);b.style.cssText='display:block;width:100%;margin-top:8px';b.onclick=()=>go(part)});
+    jumpWin.showModal()};
+  to.prepend(bar);
+}
+
+
 window.xToday=to=>{
   chart('roblox',to);chart('steam',to);
   for(const [group,list] of Object.entries(EVENTS)){
@@ -130,6 +149,7 @@ window.xToday=to=>{
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   }
   dealsList(to);wikiList(to);
+  setTimeout(()=>jumpBar(to)); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}
   tick();
