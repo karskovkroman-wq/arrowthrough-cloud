@@ -436,7 +436,11 @@ musify();
 // Radio from Radio Browser, a free community list. The player sits outside the tabs, so it keeps playing until closed
 (()=>{
 el('h2','','Radio',page);
-const card=el('div','box note','',page),country=el('select','','',card),name=el('input','q','',card),go=el('button','chip w','Search stations',card),list=el('div','','',card);
+const card=el('div','box note','',page),country=el('select','','',card),name=el('input','q','',card),go=el('button','chip w','Search stations',card),drop=el('details','','',card),head=el('summary','chip w','Stations',drop),list=el('div','','',drop);
+head.style.cssText='display:list-item;cursor:pointer;margin-top:8px';
+list.style.cssText='max-height:45vh;overflow-y:auto;overscroll-behavior:contain;padding-right:4px';
+let loaded=0;
+drop.ontoggle=()=>{if(drop.open&&loaded&&Date.now()-loaded>18e5)search()}; // fetches a fresh list after 30 minutes
 country.setAttribute('aria-label','Radio country');country.style.cssText='width:100%;font:inherit;padding:8px;margin-bottom:8px;background:var(--card);color:var(--ink)';
 el('option','','All countries',country).value='';name.placeholder='Station name (optional)';name.setAttribute('aria-label','Station name');go.style.marginTop='8px';
 const audio=el('audio','','',document.body),bar=el('div','box','',document.body),label=el('span','','',bar),toggle=el('button','chip','Pause',bar),stop=el('button','chip','Close',bar);
@@ -465,17 +469,18 @@ async function api(path){
 }
 let n=0;
 async function search(){
-  const mine=++n;list.textContent='Loading stations…';
+  const mine=++n;list.textContent='Loading stations…';head.textContent='Stations · loading…';list.scrollTop=0;
   try{
-    const found=await api('stations/search?hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=60&countrycode='+country.value+'&name='+encodeURIComponent(name.value.trim()));
+    const found=await api('stations/search?hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=400&countrycode='+country.value+'&name='+encodeURIComponent(name.value.trim()));
     if(mine!==n)return;list.textContent='';
-    const seen=new Set(),good=found.filter(s=>!s.hls&&/^https:/.test(s.url_resolved)&&!seen.has(s.name.trim().toLowerCase())&&seen.add(s.name.trim().toLowerCase())).slice(0,25);
+    const seen=new Set(),good=found.filter(s=>!s.hls&&/^https:/.test(s.url_resolved)&&!seen.has(s.name.trim().toLowerCase())&&seen.add(s.name.trim().toLowerCase())).slice(0,250);loaded=Date.now();head.textContent='Stations ('+good.length+') · tap to open or close';
     if(!good.length)el('p','','No stations found',list);
     good.forEach(s=>{const b=el('button','chip w','▶ '+s.name.trim()+(country.value?'':' · '+(s.countrycode||'')),list);b.style.cssText='display:block;width:100%;margin-top:8px;text-align:left';b.onclick=()=>play(s)});
     el('small','','Stations from Radio Browser. Some may be offline.',list);
-  }catch(e){if(mine===n)list.textContent='Couldn’t load stations. Tap Search to try again.'}
+  }catch(e){if(mine===n){list.textContent='Couldn’t load stations. Tap Search to try again.';head.textContent='Stations'}}
 }
-go.onclick=search;country.onchange=search;name.onkeydown=e=>{if(e.key==='Enter')search()};
+const find=()=>{drop.open=true;search()};
+go.onclick=find;country.onchange=find;name.onkeydown=e=>{if(e.key==='Enter')find()};
 // loads only when you first open Tools, starting with your country
 let started=false;
 async function start(){
@@ -704,9 +709,12 @@ setTimeout(()=>{
   const top=el('div','group',''),nav=list.querySelector('nav.jump');el('h2','','Favourites',top);nav.after(top);
   const chip=el('button','chip','★ Favourites','');chip.type='button';chip.onclick=()=>top.scrollIntoView({block:'start'});nav.prepend(chip);
   let favs=get('favs')||[];
+  // follows the card's height, so the star stays put when a preview opens under it
+  const middle=(go,b)=>new ResizeObserver(()=>{if(go.offsetHeight)b.style.top=go.offsetTop+go.offsetHeight/2+'px'}).observe(go);
   const stars=cards.map((go,i)=>{
     const item=go.parentNode,url=all[i][1],b=el('button','','',item);b.type='button';item.style.position='relative';
-    b.style.cssText='position:absolute;top:0;right:0;z-index:2;background:none;border:0;color:var(--ink);font-size:1.4rem;line-height:1;padding:4px;cursor:pointer';
+    b.style.cssText='position:absolute;right:6px;transform:translateY(-50%);z-index:2;background:none;border:0;color:var(--ink);font-size:1.15rem;line-height:1;padding:6px 3px;cursor:pointer';
+    middle(go,b);
     b.onclick=()=>{favs=favs.includes(url)?favs.filter(u=>u!==url):[...favs,url];set('favs',favs);paint()};
     return {b,go,url,name:all[i][0],search:item.dataset.s};
   });
@@ -716,7 +724,7 @@ setTimeout(()=>{
     favs.forEach(url=>{const s=stars.find(x=>x.url===url);if(!s)return;
       const item=el('section','item','',top);item.dataset.s=s.search;item.style.position='relative';
       const go=s.go.cloneNode(true);go.removeAttribute('aria-expanded');go.onclick=()=>window.open(url,'_blank','noopener');item.append(go);
-      const off=s.b.cloneNode(true);off.onclick=s.b.onclick;item.append(off)});
+      const off=s.b.cloneNode(true);off.onclick=s.b.onclick;item.append(off);middle(go,off)});
     const none=!top.querySelector('.item');top.hidden=chip.hidden=none;
   }
   paint();
