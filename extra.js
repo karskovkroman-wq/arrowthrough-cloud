@@ -465,20 +465,30 @@ const audio=el('audio','','',document.body),bar=el('div','box','',document.body)
 bar.hidden=true;bar.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:20;gap:6px;align-items:center;padding:8px;background:var(--card)';
 label.style.cssText='flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
 const showBar=on=>{bar.hidden=!on;bar.style.display=on?'flex':'none'};showBar(false);
-let station='';
+let station='',stream_='',tries=0,attempt=0;
 const say=text=>{label.textContent=text};
-function close(){station='';audio.pause();audio.removeAttribute('src');audio.load();showBar(false)}
+function close(){station='';attempt++;audio.pause();audio.removeAttribute('src');audio.load();showBar(false)}
+// opens the stream fresh. If that fails, tries once more with a new address so nothing old is reused
+function connect(){
+  const id=++attempt;audio.removeAttribute('src');audio.load();say('Loading '+station+'…');
+  audio.src=tries?stream_+(stream_.includes('?')?'&':'?')+'_='+Date.now():stream_;
+  audio.onerror=()=>failed(id);
+  audio.play().catch(e=>{if(e.name!=='AbortError')failed(id)});
+}
+function failed(id){
+  if(id!==attempt||!station)return;
+  if(!tries++)return connect();
+  attempt++;audio.pause();say('Couldn’t play '+station+'. Try another.');toggle.textContent='Play';
+}
 function play(s){
-  station=s.name.trim();showBar(true);say('Loading '+station+'…');audio.src=s.url_resolved;
-  audio.play().catch(()=>{if(station===s.name.trim())say('Couldn’t play '+station)});
+  station=s.name.trim();showBar(true);stream_=s.url_resolved;tries=0;connect();
   if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:station,artist:s.country||'Radio'});
   api('url/'+s.stationuuid).catch(()=>{}); // tells Radio Browser the station was played
 }
 audio.onplaying=()=>{say('▶ '+station);toggle.textContent='Pause'};
 audio.onpause=()=>{if(station){say('Paused: '+station);toggle.textContent='Play'}};
-audio.onerror=()=>{if(station)say('Couldn’t play '+station+'. Try another.')};
 // a live station starts again from "now" after a pause
-toggle.onclick=()=>{if(audio.paused){audio.load();audio.play().catch(()=>say('Couldn’t play '+station))}else audio.pause()};
+toggle.onclick=()=>{if(audio.paused){tries=0;connect()}else audio.pause()};
 stop.onclick=close;
 // several copies of the list exist; if one is down the next is tried
 async function api(path){
