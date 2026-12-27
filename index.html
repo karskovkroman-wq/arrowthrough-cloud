@@ -226,7 +226,7 @@ function draw(){
   today.textContent='';news.textContent='';
   el('h2','','Free on Epic now',today);
   for(const [key,label] of [['now','Ends in '],['next','Free in ']]){
-    if(key==='next')el('h2','','Coming next',today);
+    if(key==='next'){window.xFree?.(today);el('h2','','Coming next',today);}
     const g=data.epic?.[key]||[];if(!g.length)el('p','chip',data.epic?'Nothing listed right now':'Couldn’t load Epic games',today);
     g.forEach(x=>{const [t]=card(today,x.title,[''],x.image,x.link);t.dataset.end=Date.parse(x.until);t.dataset.label=label});
   }

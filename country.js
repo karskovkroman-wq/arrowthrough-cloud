@@ -65,6 +65,54 @@ async function showMap(cc){
 }
 addEventListener('resize',()=>{if(holder?.offsetHeight)fit()});
 
+// Biggest job groups, from the International Labour Organization (ILOSTAT), through this site
+const JOBS={1:['Managers','shop, office and company managers'],2:['Professionals','teachers, nurses, doctors, engineers, IT'],3:['Technicians and associate professionals','technicians, sales agents, office supervisors'],4:['Office clerks','secretaries, cashiers’ clerks, call centres'],5:['Service and sales workers','sellers, cooks, waiters, guards, caregivers'],6:['Farming, forestry and fishing','skilled farmers and fishers'],7:['Craft and trade workers','builders, electricians, mechanics'],8:['Machine operators and drivers','factory operators, drivers'],9:['Basic (elementary) jobs','cleaners, labourers, helpers']};
+async function jobs(box,iso3){
+  const d=await json('/api/jobs?c='+iso3);
+  if(!d.jobs.length){link('No job figures for this country','','',box);return}
+  d.jobs.forEach((j,i)=>{const [name,examples]=JOBS[j.group];link((i+1)+'. '+name,'Like: '+examples+' · '+num(j.people)+' workers'+(j.share?' ('+j.share+'%)':''),'',box)});
+  el('p','note',`Figures from ${d.year} (ILOSTAT). These are job groups, ranked by how many people work in them. It doesn’t show how secure a job is.`,box);
+}
+
+// Government (Wikidata), soldiers and spending (World Bank), police (Wikipedia). Each line loads on its own
+let spend,police;
+const WB='https://api.worldbank.org/v2/country/';
+async function leaders(box,cc,name,c){
+  const line=()=>link('Loading…','','',box).firstChild,gov=line(),state=line(),head=line(),army=line(),rank=line(),cops=line();
+  const fail=p=>{p.textContent='Couldn’t load this right now'};
+  const government=async()=>{
+    const q=`SELECT ?formLabel ?sLabel ?sposLabel ?hLabel ?hposLabel WHERE{?c wdt:P297 "${cc}". FILTER NOT EXISTS{?c wdt:P576 ?gone} OPTIONAL{?c wdt:P122 ?form} OPTIONAL{?c wdt:P35 ?s} OPTIONAL{?c wdt:P1906 ?spos} OPTIONAL{?c wdt:P6 ?h} OPTIONAL{?c wdt:P1313 ?hpos} SERVICE wikibase:label{bd:serviceParam wikibase:language "en".}}`;
+    const rows=(await json('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q))).results.bindings;
+    const all=k=>[...new Set(rows.map(r=>r[k]?.value).filter(v=>v&&!/^Q\d+$/.test(v)))].join(', ');
+    gov.textContent='🏛️ Government type: '+(all('formLabel')||'not listed');
+    state.textContent='👤 Head of state: '+(all('sLabel')||'not listed')+(all('sposLabel')?' ('+all('sposLabel')+')':'');
+    head.textContent='👤 Head of government: '+(all('hLabel')||'not listed')+(all('hposLabel')?' ('+all('hposLabel')+')':'');
+  };
+  const soldiers=async()=>{
+    const r=(await json(WB+cc+'/indicator/MS.MIL.TOTL.P1?format=json&mrnev=1'))[1]?.[0];
+    army.textContent='🪖 Soldiers (active, incl. paramilitary): '+(r?num(r.value)+' ('+r.date+', World Bank)':'no data');
+  };
+  const ranking=async()=>{
+    spend||=json(WB+'all/indicator/MS.MIL.XPND.CD?format=json&mrnev=1&per_page=400').then(d=>d[1]).catch(e=>{spend=null;throw e});
+    const real=new Set(countries.map(x=>x.iso2Code)),list=(await spend).filter(r=>real.has(r.country.id)).sort((a,b)=>b.value-a.value);
+    const at=list.findIndex(r=>r.country.id===cc);
+    rank.textContent='🌐 Military spending rank: '+(at<0?'no data':'#'+(at+1)+' of '+list.length+' · $'+num(Math.round(list[at].value/1e6))+' million ('+list[at].date+')');
+  };
+  const officers=async()=>{
+    police||=json('https://en.wikipedia.org/w/api.php?action=parse&page=List_of_countries_and_dependencies_by_number_of_police_officers&prop=text&format=json&formatversion=2&origin=*')
+      .then(d=>{const table=[...new DOMParser().parseFromString(d.parse.text,'text/html').querySelectorAll('table')].find(t=>/Active force/i.test(t.rows[0]?.textContent));
+        if(!table)throw 0;return [...table.rows].slice(1).map(r=>[...r.cells].map(x=>x.textContent.replace(/\[.*?\]/g,'').trim()))})
+      .catch(e=>{police=null;throw e});
+    const plain=s=>String(s).replace(/\(.*?\)|\*/g,'').trim().toLowerCase();
+    const names=[name,c.name,{CZ:'Czech Republic',TR:'Turkey',PS:'Palestine',HK:'Hong Kong',MO:'Macau'}[cc]].filter(Boolean).map(plain);
+    const r=(await police).find(r=>names.includes(plain(r[0])));
+    cops.textContent='👮 Police officers: '+(r?r[1]+' ('+r[3]+', Wikipedia)':'no figure listed');
+  };
+  await Promise.all([government().catch(()=>{fail(gov);state.parentNode.remove();head.parentNode.remove()}),soldiers().catch(()=>fail(army)),ranking().catch(()=>fail(rank)),officers().catch(()=>fail(cops))]);
+  el('p','note','Updates when the sources do, and can lag behind real events. The rank is by money spent, not fighting strength.',box);
+  link('Check military strength rank on Global Firepower ↗','','https://www.globalfirepower.com/countries-listing.php',box);
+}
+
 // each part loads on its own, so one failing source doesn't break the others
 function part(title,work){
   // open by default; a section you close stays closed when you change country
@@ -87,6 +135,8 @@ async function show(cc){
       json(`https://api.worldbank.org/v2/country/${cc}/indicator/${code}?format=json&mrnev=1`).then(d=>p.textContent=`${label}: ${num(d[1][0].value)} (${d[1][0].date}, World Bank)`).catch(()=>p.textContent=label+': no data');
     }
   });
+  part('💼 Top 5 most common jobs',box=>jobs(box,c.id));
+  part('🎖️ Government, military and police',box=>leaders(box,cc,name,c));
   part('💵 Money',async box=>{
     const cur=MONEY[cc],r=(await json('https://open.er-api.com/v6/latest/USD')).rates;
     if(!r[cur])return void el('div','box','No rate for this country',box);

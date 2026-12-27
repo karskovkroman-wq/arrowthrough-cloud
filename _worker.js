@@ -216,6 +216,53 @@ async function freebies(env, cf) {
   }
 }
 
+// Paid games that are free right now on any store, from GamerPower. Only ones many people have claimed
+async function tracker(env) {
+  const saved = await env.DATA?.get('tracker', 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < 18e5) return saved;
+  try {
+    const list = await (await get('https://www.gamerpower.com/api/giveaways?type=game')).json();
+    if (!Array.isArray(list)) throw new Error('Bad list');
+    const games = list.filter(g => /^\$[1-9]|^\$0\.[1-9]/.test(g.worth) && g.users >= 1000).map(g => ({
+      name: g.title.replace(/\s*giveaway\s*$/i, ''), was: g.worth, people: g.users, stores: g.platforms, image: g.thumbnail,
+      link: g.open_giveaway_url || g.gamerpower_url, until: Date.parse(String(g.end_date).replace(' ', 'T') + 'Z') || null }))
+      .filter(g => !g.until || g.until > Date.now()).sort((a, b) => b.people - a.people);
+    const body = { at: Date.now(), games };
+    await env.DATA?.put('tracker', JSON.stringify(body)).catch(() => {});
+    return body;
+  } catch (e) {
+    console.error(e);
+    return saved || { at: null, games: [] };
+  }
+}
+
+// Biggest job groups in a country (ILOSTAT, yearly figures). Saved for a week
+async function jobs(env, c) {
+  if (!/^[A-Z]{3}$/.test(c)) return { jobs: [] };
+  const saved = await env.DATA?.get('jobs:' + c, 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < 6048e5) return saved;
+  try {
+    const text = await (await get(`https://rplumber.ilo.org/data/indicator/?id=EMP_TEMP_SEX_OCU_NB_A&ref_area=${c}&sex=SEX_T&format=.csv`)).text();
+    const [head, ...rows] = text.trim().split('\n').map(l => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)].map(m => m[1].replace(/^"|"$/g, '').trim()));
+    const at = n => head.indexOf(n), [k, t, v, src] = ['classif1', 'time', 'obs_value', 'source'].map(at);
+    if (k < 0 || t < 0 || v < 0) throw new Error('Unexpected data');
+    const good = rows.filter(r => /^OCU_ISCO08_([1-9]|TOTAL)$/.test(r[k]) && +r[v] > 0);
+    const year = Math.max(0, ...good.map(r => +r[t]));
+    let latest = good.filter(r => +r[t] === year);
+    latest = latest.filter(r => r[src] === latest[0][src]);
+    const total = +latest.find(r => r[k].endsWith('TOTAL'))?.[v];
+    const list = latest.filter(r => /_[1-9]$/.test(r[k])).sort((a, b) => b[v] - a[v]).slice(0, 5)
+      .map(r => ({ group: +r[k].slice(-1), people: Math.round(r[v] * 1000), share: total ? Math.round(r[v] / total * 100) : null }));
+    const body = { at: Date.now(), year, jobs: list };
+    await env.DATA?.put('jobs:' + c, JSON.stringify(body)).catch(() => {});
+    return body;
+  } catch (e) {
+    console.error(e);
+    if (saved) return saved;
+    throw e;
+  }
+}
+
 // Country tab: Google Trends, news about big events and government, and GDACS disaster alerts. Saved for 30 minutes
 async function nation(env, cc) {
   const saved = await env.DATA?.get('cty:' + cc, 'json').catch(() => null);
@@ -267,6 +314,8 @@ export default {
       if (path === '/api/country') { const c = url.searchParams.get('cc');
         if (!/^[A-Z]{2}$/.test(c || '')) return new Response('Bad request', { status: 400 });
         return json(await nation(env, c)); }
+      if (path === '/api/tracker') return json(await tracker(env));
+      if (path === '/api/jobs') return json(await jobs(env, url.searchParams.get('c') || ''));
       if (path === '/api/free') return json(await freebies(env, cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);

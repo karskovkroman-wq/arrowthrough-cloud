@@ -95,6 +95,24 @@ async function dealsList(to){
     el('p','note','Checked '+new Date(dealData.at).toLocaleString(),box)}
   outLink('See all Steam sales ↗','https://store.steampowered.com/search/?specials=1&filter=topsellers',box);
 }
+// Free game tracker, shown right under Epic's free games
+let trackData,trackClosed=false;
+window.xFree=async to=>{
+  const d=el('details','fold','',to);d.open=!trackClosed;el('summary','','🕹️ Free game tracker',d);
+  d.ontoggle=()=>{if(d.isConnected)trackClosed=!d.open};
+  const box=el('div','','',d);el('p','chip','Loading…',box);
+  try{if(!trackData||Date.now()-trackData.got>9e5){const r=await fetch('/api/tracker');if(!r.ok)throw 0;const j=await r.json();if(!j.at)throw 0;trackData={...j,got:Date.now()}}}catch(e){}
+  box.textContent='';
+  if(!trackData)return void el('p','chip','Couldn’t check free games right now',box);
+  const games=trackData.games.filter(g=>!g.until||g.until>Date.now());
+  if(!games.length)el('p','chip','No popular paid games are free right now',box);
+  games.forEach(g=>{const a=el('a','box card','',box);a.style.marginTop='8px';if(/^https:/.test(g.link)){a.href=g.link;a.target='_blank';a.rel='noopener'}
+    if(/^https:/.test(g.image)){const p=el('img','','',a);p.alt='';p.loading='lazy';p.style.cssText='width:110px;height:62px;object-fit:cover;align-self:center';p.onerror=()=>p.remove();p.src=g.image}
+    const t=el('div','',g.name,a);el('small','','Free · was '+g.was,t);el('small','',g.stores+' · '+Number(g.people).toLocaleString()+' people claimed or viewed',t);
+    const when=el('small','','No end date listed',t);if(g.until){when.dataset.end=g.until;when.dataset.label='Ends in '}});
+  const n=el('p','note','Checked '+new Date(trackData.at).toLocaleString()+'. Data from ',box);const s=el('a','','GamerPower.com ↗',n);s.href='https://www.gamerpower.com';s.target='_blank';s.rel='noopener';
+};
+
 let freeData;
 async function freeList(to){
   const box=fold('Steam: paid games free to keep',to);
