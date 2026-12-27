@@ -45,6 +45,7 @@ const ABOUT=[
 '🚀 Test your internet speed',
 '🦁 Search with Brave and get Musify, a free music app for Android',
 '⭐ Star your favourite links',
+'🔊 Short intro sound when you open the site (you can skip it or turn it off)',
 '🛡️ Look up public Overwatch stats by BattleTag in Player lookup',
 '🔗 Check which links stopped working',
 '📜 See what happened on this day in history',
@@ -139,4 +140,20 @@ async function check(){
 }
 setTimeout(check,1500);setInterval(check,9e5);setInterval(()=>{badge();pop()},3e4);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){badge();pop()}});
+
+// INTRO SOUND: plays once per visit, never loops. Phones block sound until a tap, so it may start on the first tap
+(()=>{
+let done=false;try{done=sessionStorage.getItem('introDone')}catch(e){}
+if(done||get('introOff'))return;
+const audio=new Audio('/intro.mp3'),bar=el('div','box','',document.body),text=el('span','','🔊 Tap anywhere to play the intro',bar),stop=el('button','chip','Skip',bar),never=el('button','chip','Don’t play again',bar);
+bar.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:21;display:flex;gap:6px;align-items:center;padding:8px;background:var(--card);font-size:.9rem';
+text.style.cssText='flex:1;min-width:0';
+let over=false;
+const finish=()=>{over=true;audio.pause();bar.remove();removeEventListener('click',start,true);try{sessionStorage.setItem('introDone','1')}catch(e){}};
+const start=e=>{if(over||bar.contains(e?.target)||!audio.paused)return;audio.play().then(()=>{if(over)return audio.pause();text.textContent='🔊 Playing intro';removeEventListener('click',start,true)}).catch(()=>{})};
+stop.onclick=finish;never.onclick=()=>{set('introOff',true);finish()};
+audio.onended=finish;audio.onerror=finish;
+document.addEventListener('play',e=>{if(!over&&e.target!==audio)finish()},true); // the radio takes over
+addEventListener('click',start,true);start();
+})();
 })();
