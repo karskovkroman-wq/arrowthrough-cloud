@@ -75,10 +75,14 @@ async function jobs(box,iso3){
 }
 
 // Government (Wikidata), soldiers and spending (World Bank), police (Wikipedia). Each line loads on its own
-let spend,police;
+let spend,police,votes;
+const clean=x=>{const c=x.cloneNode(true);c.querySelectorAll('sup,style,.reference').forEach(e=>e.remove());c.querySelectorAll('br,li').forEach(e=>e.append(', '));return c.textContent.replace(/\[.*?\]|•/g,'').replace(/\s+/g,' ').replace(/( ,)+/g,',').replace(/^[\s,]+|[\s,]+$/g,'')};
+const wiki=async(page,extra)=>new DOMParser().parseFromString((await json('https://en.wikipedia.org/w/api.php?action=parse&page='+encodeURIComponent(page)+extra+'&prop=text&format=json&formatversion=2&origin=*')).parse.text,'text/html');
+const plain=s=>String(s).replace(/\(.*?\)|\*/g,'').trim().toLowerCase();
 const WB='https://api.worldbank.org/v2/country/';
 async function leaders(box,cc,name,c){
-  const line=()=>link('Loading…','','',box).firstChild,gov=line(),state=line(),head=line(),army=line(),rank=line(),cops=line();
+  const line=()=>link('Loading…','','',box).firstChild,gov=line(),state=line(),head=line(),others=line(),vote=line(),army=line(),rank=line(),cops=line();
+  const names=[name,c.name,{CZ:'Czech Republic',TR:'Turkey',PS:'Palestine',HK:'Hong Kong',MO:'Macau'}[cc]].filter(Boolean).map(plain);
   const fail=p=>{p.textContent='Couldn’t load this right now'};
   const government=async()=>{
     const q=`SELECT ?formLabel ?sLabel ?sposLabel ?hLabel ?hposLabel WHERE{?c wdt:P297 "${cc}". FILTER NOT EXISTS{?c wdt:P576 ?gone} OPTIONAL{?c wdt:P122 ?form} OPTIONAL{?c wdt:P35 ?s} OPTIONAL{?c wdt:P1906 ?spos} OPTIONAL{?c wdt:P6 ?h} OPTIONAL{?c wdt:P1313 ?hpos} SERVICE wikibase:label{bd:serviceParam wikibase:language "en".}}`;
@@ -87,6 +91,37 @@ async function leaders(box,cc,name,c){
     gov.textContent='🏛️ Government type: '+(all('formLabel')||'not listed');
     state.textContent='👤 Head of state: '+(all('sLabel')||'not listed')+(all('sposLabel')?' ('+all('sposLabel')+')':'');
     head.textContent='👤 Head of government: '+(all('hLabel')||'not listed')+(all('hposLabel')?' ('+all('hposLabel')+')':'');
+  };
+  // Vice president, speaker, chief justice and so on: the government box on the country's Wikipedia page
+  const officials=async()=>{
+    const q=`SELECT ?t WHERE{?c wdt:P297 "${cc}". FILTER NOT EXISTS{?c wdt:P576 ?gone} ?a schema:about ?c; schema:isPartOf <https://en.wikipedia.org/>; schema:name ?t.} LIMIT 1`;
+    const title=(await json('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q))).results.bindings[0]?.t?.value||name;
+    const box1=[...(await wiki(title,'&section=0&redirects=1')).querySelectorAll('table.infobox tr')],found=[];let inside=false;
+    for(const tr of box1){
+      const th=tr.querySelector('th'),td=tr.querySelector('td'),label=th?clean(th):'';
+      if(/^Government\b/.test(label)){inside=true;continue}
+      if(!inside)continue;
+      if(/^(Legislature|Establishment|Formation|History|Independence|Area|Population)/i.test(label))break;
+      if(label&&td&&clean(td))found.push(label+': '+clean(td));
+    }
+    others.textContent='👥 Top officials:\n'+(found.join('\n')||'none listed');others.style.whiteSpace='pre-line';
+  };
+  const election=async()=>{
+    votes||=wiki('List_of_next_general_elections','').then(doc=>{
+      const out=[];
+      for(const t of doc.querySelectorAll('table')){
+        const top=t.rows[0]?.textContent||'',a=top.search(/legislat|parliament/i),b=top.search(/president/i);if(a<0||b<0)continue;
+        for(const r of t.rows){
+          const cells=[];for(const x of r.cells)for(let i=0;i<x.colSpan;i++)cells.push(clean(x));
+          // country, then term, last and next for each of the two kinds of election
+          if(cells.length>=7&&r.querySelector('td'))out.push({country:cells[0],parliament:cells[a<b?3:6],president:cells[a<b?6:3]});
+        }
+      }
+      if(!out.length)throw 0;return out;
+    }).catch(e=>{votes=null;throw e});
+    const r=(await votes).find(x=>names.includes(plain(x.country)));
+    const show=v=>v&&/\d{4}/.test(v)?v:'none listed';
+    vote.textContent=r?'🗳️ Next elections:\nParliament: '+show(r.parliament)+'\nPresident: '+show(r.president):'🗳️ Next election: not listed';vote.style.whiteSpace='pre-line';
   };
   const soldiers=async()=>{
     const r=(await json(WB+cc+'/indicator/MS.MIL.TOTL.P1?format=json&mrnev=1'))[1]?.[0];
@@ -103,12 +138,10 @@ async function leaders(box,cc,name,c){
       .then(d=>{const table=[...new DOMParser().parseFromString(d.parse.text,'text/html').querySelectorAll('table')].find(t=>/Active force/i.test(t.rows[0]?.textContent));
         if(!table)throw 0;return [...table.rows].slice(1).map(r=>[...r.cells].map(x=>x.textContent.replace(/\[.*?\]/g,'').trim()))})
       .catch(e=>{police=null;throw e});
-    const plain=s=>String(s).replace(/\(.*?\)|\*/g,'').trim().toLowerCase();
-    const names=[name,c.name,{CZ:'Czech Republic',TR:'Turkey',PS:'Palestine',HK:'Hong Kong',MO:'Macau'}[cc]].filter(Boolean).map(plain);
     const r=(await police).find(r=>names.includes(plain(r[0])));
     cops.textContent='👮 Police officers: '+(r?r[1]+' ('+r[3]+', Wikipedia)':'no figure listed');
   };
-  await Promise.all([government().catch(()=>{fail(gov);state.parentNode.remove();head.parentNode.remove()}),soldiers().catch(()=>fail(army)),ranking().catch(()=>fail(rank)),officers().catch(()=>fail(cops))]);
+  await Promise.all([government().catch(()=>{fail(gov);state.parentNode.remove();head.parentNode.remove()}),soldiers().catch(()=>fail(army)),ranking().catch(()=>fail(rank)),officials().catch(()=>fail(others)),election().catch(()=>fail(vote)),officers().catch(()=>fail(cops))]);
   el('p','note','Updates when the sources do, and can lag behind real events. The rank is by money spent, not fighting strength.',box);
   link('Check military strength rank on Global Firepower ↗','','https://www.globalfirepower.com/countries-listing.php',box);
 }
