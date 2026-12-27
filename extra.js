@@ -175,6 +175,42 @@ function jumpBar(to,heading,first){
 setTimeout(()=>jumpBar(page,'In Tools',[['Calendar','Calendar'],['Weather','Weather'],['Translate','Translate']]));
 
 
+// Player lookup: public Roblox and Steam info. Saved names stay on this phone only
+let playerShown=null,playerClosed=false,playerAsk=0;
+function playerList(to){
+  const d=el('details','fold','',to);d.open=!playerClosed;el('summary','','🔎 Player lookup',d);d.ontoggle=()=>{if(d.isConnected)playerClosed=!d.open};
+  const card=el('div','box note','',d),site=el('select','','',card),name=el('input','q','',card),go=el('button','chip w','Search and save',card),list=el('div','','',card),out=el('div','','',d);
+  for(const [v,t] of [['roblox','Roblox'],['steam','Steam']])el('option','',t,site).value=v;
+  site.style.cssText='width:100%;font:inherit;padding:8px;margin-bottom:8px;background:var(--card);color:var(--ink)';site.setAttribute('aria-label','Roblox or Steam');
+  const hint=()=>{name.placeholder=site.value==='steam'?'Steam profile link or custom URL name':'Roblox username'};hint();site.onchange=hint;name.setAttribute('aria-label','Player name');go.style.marginTop='8px';
+  const saved=()=>get('players')||[],same=(a,b)=>a.site===b.site&&a.name.toLowerCase()===b.name.toLowerCase();
+  const names=()=>{list.textContent='';saved().forEach(p=>{const row=el('div','','',list);row.style.cssText='display:flex;gap:6px;margin-top:8px';
+    const open=el('button','chip',(p.site==='steam'?'Steam: ':'Roblox: ')+p.label,row);open.style.cssText='flex:1;min-width:0;text-align:left;overflow:hidden';open.onclick=()=>look(p);
+    el('button','chip','Remove',row).onclick=()=>{set('players',saved().filter(x=>!same(x,p)));if(playerShown&&same(playerShown.who,p)){playerShown=null;out.textContent=''}names()}})};
+  const show=()=>{
+    out.textContent='';if(!playerShown)return;const r=playerShown.data;
+    if(r.error)return void el('p','chip',r.error,out);
+    const top=el('a','box card','',out);top.style.marginTop='8px';top.href=r.url;top.target='_blank';top.rel='noopener';
+    if(/^https:/.test(r.image)){const i=el('img','','',top);i.src=r.image;i.alt='';i.style.cssText='width:96px;height:96px'}
+    const t=el('div','',r.title,top);el('small','',r.sub,t);
+    for(const [label,value] of r.rows){const b=el('div','box note',label+':\n'+value,out);b.style.cssText='margin-top:8px;white-space:pre-line'}
+    el('p','note','Checked '+new Date(r.at).toLocaleString()+'. Public info only.',out);
+  };
+  async function look(p){
+    const n=++playerAsk;out.textContent='';el('p','chip','Searching…',out);
+    let data;
+    try{const r=await fetch('/api/player?site='+p.site+'&name='+encodeURIComponent(p.name));if(!r.ok)throw 0;data=await r.json()}catch(e){data={error:'Couldn’t check right now. Try again.'}}
+    if(n!==playerAsk)return;
+    if(!data.error){const who={site:p.site,name:p.name,label:data.title},all=saved(),at=all.findIndex(x=>same(x,who));at<0?all.push(who):all[at]=who;set('players',all)}
+    playerShown={who:p,data};
+    // the Today tab may have been redrawn while waiting
+    if(out.isConnected){names();show()}
+  }
+  const search=()=>{const v=name.value.trim();if(!v)return name.focus();look({site:site.value,name:v})};
+  go.onclick=search;name.onkeydown=e=>{if(e.key==='Enter')search()};
+  names();show();
+}
+
 window.xToday=to=>{
   chart('roblox',to);chart('steam',to);
   for(const [group,list] of Object.entries(EVENTS)){
@@ -183,7 +219,7 @@ window.xToday=to=>{
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   }
-  freeList(to);dealsList(to);wikiList(to);
+  freeList(to);dealsList(to);playerList(to);wikiList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}

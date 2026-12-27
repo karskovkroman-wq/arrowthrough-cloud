@@ -263,6 +263,65 @@ async function jobs(env, c) {
   }
 }
 
+// Player lookup: public info only, nothing is saved on the server
+async function ask(url, body) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(6000), method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+  if (!r.ok) throw new Error(r.status); // never include the address: it can hold the Steam key
+  return r.json();
+}
+const maybe = p => p.catch(() => null);
+const day = t => t ? new Date(t).toISOString().slice(0, 10) : 'not shown';
+
+async function roblox_player(name) {
+  if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) return { error: 'Type the Roblox username, not the display name.' };
+  const id = (await ask('https://users.roblox.com/v1/usernames/users', { usernames: [name], excludeBannedUsers: false })).data?.[0]?.id;
+  if (!id) return { error: 'No Roblox account with that username.' };
+  const [user, pic, presence, badges, old] = await Promise.all([
+    ask(`https://users.roblox.com/v1/users/${id}`),
+    maybe(ask(`https://thumbnails.roblox.com/v1/users/avatar?userIds=${id}&size=150x150&format=Png`)),
+    maybe(ask('https://presence.roblox.com/v1/presence/users', { userIds: [id] })),
+    maybe(ask(`https://badges.roblox.com/v1/users/${id}/badges?limit=10&sortOrder=Desc`)),
+    maybe(ask(`https://users.roblox.com/v1/users/${id}/username-history?limit=10&sortOrder=Desc`))]);
+  const p = presence?.userPresences?.[0];
+  return { at: Date.now(), title: user.displayName, sub: '@' + user.name + (user.isBanned ? ' · banned' : ''), url: `https://www.roblox.com/users/${id}/profile`, image: pic?.data?.[0]?.imageUrl || null, rows: [
+    ['Status', p ? (['Offline', 'Online', 'Playing a game', 'In Roblox Studio'][p.userPresenceType] || 'not shown') : 'not shown'],
+    ['Current game', p?.userPresenceType === 2 && p.lastLocation ? p.lastLocation : 'not shown'],
+    ['Account created', day(user.created)],
+    ['Recent badges', badges ? badges.data.slice(0, 5).map(b => b.name).join('\n') || 'none' : 'hidden or unavailable'],
+    ['Old usernames', old ? old.data.map(x => x.name).join(', ') || 'none' : 'unavailable']] };
+}
+
+async function steam_player(env, typed) {
+  if (!env.STEAM_KEY) return { error: 'Steam isn’t set up yet. The site owner needs to add the STEAM_KEY secret in Cloudflare.' };
+  const api = (path, q) => ask(`https://api.steampowered.com/${path}/?key=${env.STEAM_KEY}&${q}`);
+  // accepts a profile link, a 17-digit ID or a custom URL name
+  const text = typed.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+  let id = /^\d{17}$/.test(text) ? text : null;
+  if (!id) {
+    if (!/^[A-Za-z0-9_-]{2,40}$/.test(text)) return { error: 'Paste the Steam profile link.' };
+    id = (await api('ISteamUser/ResolveVanityURL/v1', 'vanityurl=' + text)).response?.steamid;
+  }
+  const u = id && (await api('ISteamUser/GetPlayerSummaries/v2', 'steamids=' + id)).response?.players?.[0];
+  if (!u) return { error: 'No Steam profile found. Paste the profile link from Steam.' };
+  const [recent, level, owned] = await Promise.all([
+    maybe(api('IPlayerService/GetRecentlyPlayedGames/v1', 'steamid=' + id + '&count=5')),
+    maybe(api('IPlayerService/GetSteamLevel/v1', 'steamid=' + id)),
+    maybe(api('IPlayerService/GetOwnedGames/v1', 'steamid=' + id))]);
+  const open = u.communityvisibilitystate === 3;
+  return { at: Date.now(), title: u.personaname, sub: open ? 'Public profile' : 'Private profile', url: u.profileurl, image: u.avatarfull, rows: [
+    ['Status', ['Offline or hidden', 'Online', 'Busy', 'Away', 'Snooze', 'Looking to trade', 'Looking to play'][u.personastate] || 'not shown'],
+    ['Current game', u.gameextrainfo || 'not shown'],
+    ['Recently played (last 2 weeks)', recent?.response?.games?.map(g => `${g.name} (${Math.round((g.playtime_2weeks || 0) / 60 * 10) / 10} h)`).join('\n') || 'none or hidden'],
+    ['Steam level', level?.response?.player_level ?? 'hidden'],
+    ['Games owned', owned?.response?.game_count ?? 'hidden'],
+    ['Account created', u.timecreated ? day(u.timecreated * 1000) : 'hidden']] };
+}
+
+async function player(env, site, name) {
+  try { return site === 'steam' ? await steam_player(env, name.slice(0, 120)) : await roblox_player(name.slice(0, 40)); }
+  catch (e) { console.error('player', e.message); return { error: (site === 'steam' ? 'Steam' : 'Roblox') + ' didn’t answer. Try again later.' }; }
+}
+
 // Country tab: Google Trends, news about big events and government, and GDACS disaster alerts. Saved for 30 minutes
 async function nation(env, cc) {
   const saved = await env.DATA?.get('cty:' + cc, 'json').catch(() => null);
@@ -316,6 +375,7 @@ export default {
         return json(await nation(env, c)); }
       if (path === '/api/tracker') return json(await tracker(env));
       if (path === '/api/jobs') return json(await jobs(env, url.searchParams.get('c') || ''));
+      if (path === '/api/player') return json(await player(env, url.searchParams.get('site'), (url.searchParams.get('name') || '').trim()));
       if (path === '/api/free') return json(await freebies(env, cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);
