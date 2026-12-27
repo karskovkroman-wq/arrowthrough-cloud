@@ -10,8 +10,9 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .nt{background:var(--ink);color:var(--card);padding:12px 40px 12px 14px;margin-top:10px;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 50%,calc(100% - 28px) 100%,0 100%)}
 .nt a,.nt button{display:inline-block;margin:8px 8px 0 0;padding:5px 10px;border:1px solid var(--card);border-radius:20px;background:none;color:inherit;font:inherit;font-size:.85rem;text-decoration:none;cursor:pointer}
 .nt small{display:block}
-.bell{position:fixed;right:8px;bottom:calc(136px + env(safe-area-inset-bottom,0px));z-index:19;width:48px;height:48px;border-radius:50%;border:1px solid var(--ink);background:var(--card);color:var(--ink);font-size:1.3rem;cursor:pointer}
-.bell i{position:absolute;top:-4px;right:-4px;background:#d62839;color:#fff;border-radius:10px;font:normal .75rem sans-serif;padding:2px 6px}
+.bell{position:fixed;right:0;z-index:19;width:66px;height:46px;border:0;padding:0 0 0 12px;background:var(--ink);color:var(--card);font-size:1.3rem;cursor:pointer;touch-action:none;user-select:none;clip-path:polygon(0 50%,20px 0,100% 0,100% 100%,20px 100%)}
+.bell i{position:absolute;top:2px;right:4px;background:#d62839;color:#fff;border-radius:10px;font:normal .75rem sans-serif;padding:2px 6px}
+.bell.tuck{width:20px;padding:0 0 0 6px;font-size:1rem;clip-path:polygon(0 50%,12px 0,100% 0,100% 100%,12px 100%)}
 .toast{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:30;cursor:pointer}
 </style>`);
 const dialog=()=>{const d=el('dialog','nwin','',document.body);return d};
@@ -59,7 +60,7 @@ const h1=document.querySelector('header h1')||document.querySelector('h1');
 if(h1){const b=el('button','about-btn','What is this site');el('b','','?',b);h1.after(b);const s=getComputedStyle(h1);b.style.fontFamily=s.fontFamily;b.style.fontWeight=s.fontWeight;b.style.letterSpacing=s.letterSpacing;b.onclick=openAbout}
 
 // NOTIFICATIONS
-const bell=el('button','bell','🔔',document.body),panel=dialog();bell.setAttribute('aria-label','Notifications');
+const bell=el('button','bell','🔔',document.body),panel=dialog();
 let epic=[],toast;
 const off=()=>get('ntOff')||{};
 const stamp=d=>new Date(d).toISOString().replace(/[-:]|\.\d+/g,'');
@@ -80,7 +81,22 @@ function items(){
   return out;
 }
 const unread=()=>{const seen=get('ntSeen')||[];return items().filter(x=>x.soon&&!seen.includes(x.id))};
-function badge(){const n=off().all?0:unread().length;bell.textContent=off().all?'🔕':'🔔';if(n)el('i','',String(n),bell)}
+function badge(){
+  const tuck=!!get('ntHide'),n=off().all?0:unread().length;
+  bell.classList.toggle('tuck',tuck);bell.textContent=tuck?'‹':off().all?'🔕':'🔔';bell.setAttribute('aria-label',tuck?'Show notifications button':'Notifications');
+  if(n&&!tuck)el('i','',String(n),bell);
+}
+// drag it up or down; swipe it right to tuck it away. Its place is remembered
+const place=y=>{bell.style.top=Math.min(Math.max(y,60),innerHeight-180)+'px'};
+const home=()=>place((get('ntY')??.68)*innerHeight);
+let from=null,moved=false;
+bell.onpointerdown=e=>{from={x:e.clientX,y:e.clientY,top:bell.offsetTop};moved=false;bell.setPointerCapture(e.pointerId)};
+bell.onpointermove=e=>{if(!from)return;if(Math.abs(e.clientY-from.y)>8||Math.abs(e.clientX-from.x)>8)moved=true;if(moved)place(from.top+e.clientY-from.y)};
+bell.onpointerup=e=>{if(!from)return;const right=e.clientX-from.x,down=Math.abs(e.clientY-from.y);from=null;if(!moved)return;
+  set('ntY',bell.offsetTop/innerHeight);if(right>30&&right>down){set('ntHide',true);badge()}};
+bell.onpointercancel=()=>{from=null};
+bell.ontouchstart=e=>e.stopPropagation(); // mustn't switch tabs
+addEventListener('resize',home);home();badge();
 function row(x,to){
   const box=el('div','nt','',to);el('b','',x.icon+' '+x.text,box);el('small','',x.sub,box);
   const add=(t,href)=>{const a=el('a','',t,box);a.href=href;a.target='_blank';a.rel='noopener'};
@@ -96,11 +112,13 @@ function openPanel(){
     const b=el('button','chip w',(muted[key]?'🔕 ':'🔔 ')+label+': '+(muted[key]?'Off':'On'),panel);b.style.cssText='display:block;margin-top:10px';
     b.onclick=()=>{const m=off();m[key]=!m[key];set('ntOff',m);openPanel();badge()};
   }
+  el('button','chip w','➡️ Hide the 🔔 button',panel).onclick=()=>{set('ntHide',true);panel.close();badge()};
+  el('p','note','Drag 🔔 up or down to move it, or swipe it right to hide it. Tap the small arrow to bring it back.',panel);
   el('p','note','Pop-ups show while the site is open. For an alert when it’s closed, tap “Remind me on my phone”, then Save in your calendar.',panel);
   set('ntSeen',[...new Set([...(get('ntSeen')||[]),...list.filter(x=>x.soon).map(x=>x.id)])].slice(-100));
   if(!panel.open)panel.showModal();badge();
 }
-bell.onclick=openPanel;
+bell.onclick=()=>{if(moved){moved=false;return}if(get('ntHide')){set('ntHide',false);badge()}else openPanel()};
 const popped=new Set();
 function pop(){
   const x=unread().find(x=>!popped.has(x.id));if(!x||off().all||document.querySelector('dialog[open]'))return;
