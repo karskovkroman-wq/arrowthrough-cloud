@@ -10,7 +10,10 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .nt{background:var(--ink);color:var(--card);padding:12px 40px 12px 14px;margin-top:10px;clip-path:polygon(0 0,calc(100% - 28px) 0,100% 50%,calc(100% - 28px) 100%,0 100%)}
 .nt a,.nt button{display:inline-block;margin:8px 8px 0 0;padding:5px 10px;border:1px solid var(--card);border-radius:20px;background:none;color:inherit;font:inherit;font-size:.85rem;text-decoration:none;cursor:pointer}
 .nt small{display:block}
-.bell{position:fixed;right:0;z-index:19;width:66px;height:46px;border:0;padding:0 0 0 12px;background:var(--ink);color:var(--card);font-size:1.3rem;cursor:pointer;touch-action:none;user-select:none;clip-path:polygon(0 50%,20px 0,100% 0,100% 100%,20px 100%)}
+.bell{position:fixed;right:0;z-index:19;width:66px;height:46px;border:0;padding:0 0 0 12px;background:var(--ink);color:var(--ink);font-size:1.3rem;cursor:pointer;touch-action:none;user-select:none;clip-path:polygon(0 50%,20px 0,100% 0,100% 100%,20px 100%)}
+.bell.new{color:var(--card)}
+.bell:not(.new)::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--card);clip-path:polygon(3px 50%,21px 2px,calc(100% - 2px) 2px,calc(100% - 2px) calc(100% - 2px),21px calc(100% - 2px))}
+.bell.tuck:not(.new)::before{clip-path:polygon(3px 50%,13px 3px,calc(100% - 2px) 3px,calc(100% - 2px) calc(100% - 3px),13px calc(100% - 3px))}
 .bell i{position:absolute;top:2px;right:4px;background:#d62839;color:#fff;border-radius:10px;font:normal .75rem sans-serif;padding:2px 6px}
 .bell.tuck{width:20px;padding:0 0 0 6px;font-size:1rem;clip-path:polygon(0 50%,12px 0,100% 0,100% 100%,12px 100%)}
 .toast{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:30;cursor:pointer}
@@ -83,7 +86,9 @@ function items(){
 const unread=()=>{const seen=get('ntSeen')||[];return items().filter(x=>x.soon&&!seen.includes(x.id))};
 function badge(){
   const tuck=!!get('ntHide'),n=off().all?0:unread().length;
-  bell.classList.toggle('tuck',tuck);bell.textContent=tuck?'‹':off().all?'🔕':'🔔';bell.setAttribute('aria-label',tuck?'Show notifications button':'Notifications');
+  bell.classList.toggle('tuck',tuck);bell.classList.toggle('new',n>0);
+  // filled while something is new, outline after you've looked
+  bell.textContent=tuck?'‹':off().all?'🔕':'🔔';bell.setAttribute('aria-label',tuck?'Show notifications button':'Notifications');
   if(n&&!tuck)el('i','',String(n),bell);
 }
 // drag it up or down; swipe it right to tuck it away. Its place is remembered
