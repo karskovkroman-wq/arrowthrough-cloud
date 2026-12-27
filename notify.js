@@ -45,6 +45,9 @@ const ABOUT=[
 '🚀 Test your internet speed',
 '🦁 Search with Brave and get Musify, a free music app for Android',
 '⭐ Star your favourite links',
+'🛡️ Look up public Overwatch stats by BattleTag in Player lookup',
+'🔗 Check which links stopped working',
+'📜 See what happened on this day in history',
 '🔔 Get arrow reminders for free games and your special days'];
 const about=dialog();
 function openAbout(){

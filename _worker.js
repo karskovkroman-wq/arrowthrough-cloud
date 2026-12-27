@@ -317,9 +317,34 @@ async function steam_player(env, typed) {
     ['Account created', u.timecreated ? day(u.timecreated * 1000) : 'hidden']] };
 }
 
+// Overwatch: public career stats through the free, unofficial OverFast API. No online status exists
+async function ow_player(typed) {
+  const m = typed.trim().match(/^([\p{L}\p{M}\p{N}]{2,24})\s*[#-](\d{3,8})$/u);
+  if (!m) return { error: 'Type the full BattleTag, like Name#1234.' };
+  const base = 'https://overfast-api.tekrop.fr/players/' + encodeURIComponent(m[1] + '-' + m[2]);
+  const read = path => fetch(base + path, { headers: { 'User-Agent': 'Arrowthrough player lookup' }, signal: AbortSignal.timeout(12000) });
+  const r = await read('/summary');
+  if (r.status === 404) return { error: 'No Overwatch profile found. Check the spelling and capital letters.' };
+  if (!r.ok) throw new Error(r.status);
+  const u = await r.json(), stats = await read('/stats/summary').then(x => x.ok ? x.json() : null).catch(() => null), g = stats?.general;
+  const nice = s => String(s).replace(/(^|[-_ ])(\w)/g, (_, a, b) => (a ? ' ' : '') + b.toUpperCase());
+  const hours = s => Math.round(s / 360) / 10 + ' h';
+  const ranks = Object.entries(u.competitive || {}).flatMap(([platform, roles]) => Object.entries(roles || {}).filter(([, v]) => v?.division)
+    .map(([role, v]) => `${nice(role)} (${platform.toUpperCase()}): ${nice(v.division)} ${v.tier}`));
+  const heroes = Object.entries(stats?.heroes || {}).sort((a, b) => b[1].time_played - a[1].time_played).slice(0, 5).map(([h, v]) => `${nice(h)}: ${hours(v.time_played)}`);
+  return { at: Date.now(), title: m[1] + '#' + m[2], sub: g ? 'Public career profile' : 'No public stats. The career profile may be private', url: `https://overwatch.blizzard.com/en-us/career/${encodeURIComponent(m[1] + '-' + m[2])}/`, image: u.avatar || null, rows: [
+    ['Endorsement level', u.endorsement?.level ?? 'not shown'],
+    ['Competitive rank', ranks.join('\n') || 'not shown'],
+    ['Games played', g?.games_played ?? 'not shown'],
+    ['Games won', g ? `${g.games_won} (${Math.round(g.winrate)}%)` : 'not shown'],
+    ['Time played', g ? hours(g.time_played) : 'not shown'],
+    ['Most played heroes', heroes.join('\n') || 'not shown']] };
+}
+
 async function player(env, site, name) {
-  try { return site === 'steam' ? await steam_player(env, name.slice(0, 120)) : await roblox_player(name.slice(0, 40)); }
-  catch (e) { console.error('player', e.message); return { error: (site === 'steam' ? 'Steam' : 'Roblox') + ' didn’t answer. Try again later.' }; }
+  try { if (site === 'ow') return await ow_player(name.slice(0, 40));
+    return site === 'steam' ? await steam_player(env, name.slice(0, 120)) : await roblox_player(name.slice(0, 40)); }
+  catch (e) { console.error('player', e.message); return { error: (site === 'ow' ? 'Overwatch stats' : site === 'steam' ? 'Steam' : 'Roblox') + ' didn’t answer. Try again later.' }; }
 }
 
 // Country tab: Google Trends, news about big events and government, and GDACS disaster alerts. Saved for 30 minutes
@@ -345,6 +370,20 @@ const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/
   (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
 const json = d => Response.json(d, { headers: { 'Cache-Control': 'no-store' } });
 
+// Broken link check. Only addresses that are on the site's own page can be checked
+async function check(env, here, target) {
+  const page = await (await env.ASSETS.fetch(new Request(here.origin + '/'))).text();
+  if (!/^https?:\/\//.test(target) || !(page.includes(`'${target}'`) || page.includes(`"${target}"`))) return { state: 'unknown' };
+  try {
+    const r = await fetch(target, { headers: { 'User-Agent': 'Mozilla/5.0 (link check)', Accept: 'text/html' }, signal: AbortSignal.timeout(8000) });
+    r.body?.cancel();
+    // many sites turn away automatic visits, so only "not found" counts as broken
+    return { state: r.ok ? 'ok' : [404, 410, 523, 530].includes(r.status) ? 'broken' : 'unsure', code: r.status };
+  } catch (e) {
+    return { state: 'unsure' };
+  }
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname, key = env.ADMIN_KEY || '', cf = req.cf || {};
@@ -362,6 +401,7 @@ export default {
       }
       const bans = await env.DATA?.get('bans', 'json').catch(() => null) || [];
       if (bans.includes(id)) return new Response('You are banned from this site.', { status: 403 });
+      if (path === '/api/check') return json(await check(env, url, url.searchParams.get('url') || ''));
       if (path === '/api/geo') return json({ country: cf.country, city: cf.city, lat: cf.latitude && +cf.latitude, lon: cf.longitude && +cf.longitude });
       if (path === '/api/ping') return json({ ok: true });
       if (path === '/api/roblox') return json(await roblox(env));

@@ -187,13 +187,13 @@ function status(p){
 function playerList(to){
   const d=el('details','fold','',to);d.open=!playerClosed;el('summary','','🔎 Player lookup',d);d.ontoggle=()=>{if(d.isConnected)playerClosed=!d.open};
   const card=el('div','box note','',d),site=el('select','','',card),name=el('input','q','',card),go=el('button','chip w','Search and save',card),list=el('div','','',card),out=el('div','','',d);
-  for(const [v,t] of [['roblox','Roblox'],['steam','Steam']])el('option','',t,site).value=v;
+  for(const [v,t] of [['roblox','Roblox'],['steam','Steam'],['ow','Overwatch']])el('option','',t,site).value=v;
   site.style.cssText='width:100%;font:inherit;padding:8px;margin-bottom:8px;background:var(--card);color:var(--ink)';site.setAttribute('aria-label','Roblox or Steam');
-  const hint=()=>{name.placeholder=site.value==='steam'?'Steam profile link or custom URL name':'Roblox username'};hint();site.onchange=hint;name.setAttribute('aria-label','Player name');go.style.marginTop='8px';
+  const hint=()=>{name.placeholder=site.value==='ow'?'BattleTag, like Name#1234':site.value==='steam'?'Steam profile link or custom URL name':'Roblox username'};hint();site.onchange=hint;name.setAttribute('aria-label','Player name');go.style.marginTop='8px';
   const saved=()=>get('players')||[],same=(a,b)=>a.site===b.site&&a.name.toLowerCase()===b.name.toLowerCase();
   const names=()=>{list.textContent='';saved().forEach(p=>{const row=el('div','','',list);row.style.cssText='display:flex;gap:6px;margin-top:8px';
-    const open=el('button','chip',(p.site==='steam'?'Steam: ':'Roblox: ')+p.label,row);open.style.cssText='flex:1;min-width:0;text-align:left;overflow:hidden';open.onclick=()=>look(p);
-    const mark=el('span','','⚪ ',null);open.prepend(mark);status(p).then(d=>mark.textContent=d+' ');
+    const open=el('button','chip',({steam:'Steam: ',ow:'Overwatch: '}[p.site]||'Roblox: ')+p.label,row);open.style.cssText='flex:1;min-width:0;text-align:left;overflow:hidden';open.onclick=()=>look(p);
+    if(p.site!=='ow'){const mark=el('span','','⚪ ',null);open.prepend(mark);status(p).then(d=>mark.textContent=d+' ')} // Overwatch has no online status
     el('button','chip','Remove',row).onclick=()=>{set('players',saved().filter(x=>!same(x,p)));if(playerShown&&same(playerShown.who,p)){playerShown=null;out.textContent=''}names()}})};
   const show=()=>{
     out.textContent='';if(!playerShown)return;const r=playerShown.data;
@@ -220,15 +220,37 @@ function playerList(to){
   names();show();
 }
 
+// Countdown pictures. Sales get a drawn season picture; Overwatch uses its Steam picture
+function thumb(group,name,card){
+  const [icon,c1,c2]=[['Winter','❄️','#1e3a8a','#60a5fa'],['Spring','🌸','#166534','#f9a8d4'],['Summer','☀️','#c2410c','#facc15'],['Autumn','🍂','#7c2d12','#f59e0b'],['Halloween','🎃','#3b0764','#f97316']]
+    .find(x=>name.includes(x[0]))?.slice(1)||['🎮','#111827','#6b7280'];
+  const art='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="192" height="108"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="192" height="108" fill="url(#g)"/><text x="96" y="74" font-size="54" text-anchor="middle">${icon}</text></svg>`);
+  const p=el('img','','',null);p.alt='';p.style.cssText='float:left;width:96px;height:54px;object-fit:cover;margin:0 10px 0 0;border-radius:3px';
+  p.onerror=()=>{p.onerror=null;p.src=art};p.src=group==='Overwatch'?'https://cdn.cloudflare.steamstatic.com/steam/apps/2357570/header.jpg':art;
+  card.prepend(p);card.style.minHeight='74px';
+}
+// This day in history, from Wikipedia
+let histData;
+async function historyList(to){
+  const box=fold('📜 This day in history',to),now=new Date(),md=String(now.getMonth()+1).padStart(2,'0')+'/'+String(now.getDate()).padStart(2,'0');
+  if(histData?.md!==md)try{const r=await fetch('https://en.wikipedia.org/api/rest_v1/feed/onthisday/selected/'+md);if(!r.ok)throw 0;const list=(await r.json()).selected;if(list?.length)histData={md,list:list.sort((a,b)=>b.year-a.year).slice(0,12)}}catch(e){}
+  box.textContent='';
+  if(histData?.md!==md)return void el('p','chip','Couldn’t load history right now',box);
+  histData.list.forEach(x=>{const a=x.pages?.find(p=>p.thumbnail)||x.pages?.[0],b=el('button','box card','',box);b.style.cssText='margin-top:8px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer';
+    if(a?.thumbnail){const p=el('img','','',b);p.src=a.thumbnail.source;p.alt='';p.loading='lazy';p.style.cssText='width:76px;height:76px;object-fit:cover'}
+    const t=el('div','',String(x.year),b);el('small','',x.text,t);if(a)b.onclick=()=>readWiki(a)});
+  el('p','note',now.toLocaleDateString(undefined,{month:'long',day:'numeric'})+' in the past, from Wikipedia. Tap to read.',box);
+}
+
 window.xToday=to=>{
   chart('roblox',to);chart('steam',to);
   for(const [group,list] of Object.entries(EVENTS)){
     el('h2','',group,to);
     const live=list.filter(e=>Date.parse(e[2])>Date.now());
     if(!live.length)el('p','chip','No dates saved yet',to);
-    live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
+    live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);thumb(group,name,c);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   }
-  freeList(to);dealsList(to);playerList(to);wikiList(to);
+  freeList(to);dealsList(to);playerList(to);wikiList(to);historyList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}
@@ -775,6 +797,25 @@ async function admin(action='list',target){
 }
 let taps=[];
 logo.onclick=()=>{const n=Date.now();taps=[...taps.filter(t=>n-t<3000),n];if(taps.length<5)return;taps=[];key='';admin();dlg.showModal()};
+
+// Broken link check: asks this site to visit each link, a few at a time
+(()=>{
+el('h2','','🔗 Broken link check',page);
+const card=el('div','box note','',page),go=el('button','chip w','Check all my links',card),state=el('p','','Shows which links stopped working.',card),out=el('div','','',card);
+go.onclick=async()=>{
+  const links=Object.values(GROUPS).flat().map(x=>[x[0],x[1]]).filter(x=>/^https?:/.test(x[1])),found={broken:[],unsure:[],ok:[]};
+  go.disabled=true;out.textContent='';let next=0,done=0;
+  const one=async()=>{while(next<links.length){const [name,url]=links[next++];let s='unsure';
+    try{const r=await fetch('/api/check?url='+encodeURIComponent(url));if(r.ok)s=(await r.json()).state}catch(e){}
+    (found[s]||found.unsure).push([name,url]);state.textContent='Checking '+(++done)+' of '+links.length+'…'}};
+  await Promise.all([one(),one(),one(),one()]);
+  state.textContent=`❌ ${found.broken.length} broken · ⚠️ ${found.unsure.length} couldn’t tell · ✅ ${found.ok.length} working`;
+  for(const [key,title] of [['broken','❌ Broken'],['unsure','⚠️ Couldn’t tell (often still works, tap to try)'],['ok','✅ Working']]){
+    if(!found[key].length)continue;const d=el('details','','',out);d.open=key==='broken';el('summary','',title+' ('+found[key].length+')',d);
+    found[key].forEach(([name,url])=>{const a=el('a','chip w',name+' ↗',d);a.href=url;a.target='_blank';a.rel='noopener';a.style.cssText='display:block;margin-top:6px'})}
+  go.disabled=false;
+};
+})();
 
 // Favourites on Links: tap a star to keep that card at the top. Saved on this phone only
 setTimeout(()=>{
