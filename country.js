@@ -168,8 +168,8 @@ async function show(cc){
       json(`https://api.worldbank.org/v2/country/${cc}/indicator/${code}?format=json&mrnev=1`).then(d=>p.textContent=`${label}: ${num(d[1][0].value)} (${d[1][0].date}, World Bank)`).catch(()=>p.textContent=label+': no data');
     }
   });
-  part('💼 Top 5 most common jobs',box=>jobs(box,c.id));
   part('🎖️ Government, military and police',box=>leaders(box,cc,name,c));
+  part('💼 Top 5 most common jobs',box=>jobs(box,c.id));
   part('💵 Money',async box=>{
     const cur=MONEY[cc],r=(await json('https://open.er-api.com/v6/latest/USD')).rates;
     if(!r[cur])return void el('div','box','No rate for this country',box);

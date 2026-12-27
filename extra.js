@@ -177,6 +177,13 @@ setTimeout(()=>jumpBar(page,'In Tools',[['Calendar','Calendar'],['Weather','Weat
 
 // Player lookup: public Roblox and Steam info. Saved names stay on this phone only
 let playerShown=null,playerClosed=false,playerAsk=0;
+// green or red dot: how the player is right now. Checked only when the list is shown; no alerts, no history
+const dots={},dot=s=>!s||s==='not shown'?'⚪':s.startsWith('Offline')?'🔴':'🟢';
+function status(p){
+  const k=p.site+':'+p.name.toLowerCase();
+  if(!dots[k]||Date.now()-dots[k].at>12e4)dots[k]={at:Date.now(),get:fetch('/api/player?site='+p.site+'&name='+encodeURIComponent(p.name)).then(r=>r.json()).then(d=>dot(d.rows?.find(x=>x[0]==='Status')?.[1])).catch(()=>'⚪')};
+  return dots[k].get;
+}
 function playerList(to){
   const d=el('details','fold','',to);d.open=!playerClosed;el('summary','','🔎 Player lookup',d);d.ontoggle=()=>{if(d.isConnected)playerClosed=!d.open};
   const card=el('div','box note','',d),site=el('select','','',card),name=el('input','q','',card),go=el('button','chip w','Search and save',card),list=el('div','','',card),out=el('div','','',d);
@@ -186,6 +193,7 @@ function playerList(to){
   const saved=()=>get('players')||[],same=(a,b)=>a.site===b.site&&a.name.toLowerCase()===b.name.toLowerCase();
   const names=()=>{list.textContent='';saved().forEach(p=>{const row=el('div','','',list);row.style.cssText='display:flex;gap:6px;margin-top:8px';
     const open=el('button','chip',(p.site==='steam'?'Steam: ':'Roblox: ')+p.label,row);open.style.cssText='flex:1;min-width:0;text-align:left;overflow:hidden';open.onclick=()=>look(p);
+    const mark=el('span','','⚪ ',null);open.prepend(mark);status(p).then(d=>mark.textContent=d+' ');
     el('button','chip','Remove',row).onclick=()=>{set('players',saved().filter(x=>!same(x,p)));if(playerShown&&same(playerShown.who,p)){playerShown=null;out.textContent=''}names()}})};
   const show=()=>{
     out.textContent='';if(!playerShown)return;const r=playerShown.data;
@@ -193,8 +201,8 @@ function playerList(to){
     const top=el('a','box card','',out);top.style.marginTop='8px';top.href=r.url;top.target='_blank';top.rel='noopener';
     if(/^https:/.test(r.image)){const i=el('img','','',top);i.src=r.image;i.alt='';i.style.cssText='width:96px;height:96px'}
     const t=el('div','',r.title,top);el('small','',r.sub,t);
-    for(const [label,value] of r.rows){const b=el('div','box note',label+':\n'+value,out);b.style.cssText='margin-top:8px;white-space:pre-line'}
-    el('p','note','Checked '+new Date(r.at).toLocaleString()+'. Public info only.',out);
+    for(const [label,value] of r.rows){const b=el('div','box note',label+':\n'+(label==='Status'?dot(value)+' ':'')+value,out);b.style.cssText='margin-top:8px;white-space:pre-line'}
+    el('p','note','Checked '+new Date(r.at).toLocaleString()+'. Public info only. 🟢 online · 🔴 offline or hidden · ⚪ not shown',out);
   };
   async function look(p){
     const n=++playerAsk;out.textContent='';el('p','chip','Searching…',out);
@@ -206,6 +214,7 @@ function playerList(to){
     // the Today tab may have been redrawn while waiting
     if(out.isConnected){names();show()}
   }
+
   const search=()=>{const v=name.value.trim();if(!v)return name.focus();look({site:site.value,name:v})};
   go.onclick=search;name.onkeydown=e=>{if(e.key==='Enter')search()};
   names();show();
