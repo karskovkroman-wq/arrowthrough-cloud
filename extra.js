@@ -778,12 +778,19 @@ async function check(){
 setInterval(check,30000);document.addEventListener('visibilitychange',check);
 
 // Admin: click the logo
-const dlg=el('dialog','','',document.body),logo=document.querySelector('.logo');
+const dlg=el('div','box','',document.body),logo=document.querySelector('.logo');
+// A docked panel, not a pop-up: it stays open while you use Links, Today, News, Tools, Near me or Country underneath it
+dlg.style.cssText='display:none;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));max-height:70vh;overflow-y:auto;overscroll-behavior:contain;z-index:18;padding:10px';
+dlg.open=false;
+const showPanel=()=>{dlg.style.display='block';dlg.open=true};
+const hidePanel=()=>{dlg.style.display='none';dlg.open=false};
 let key='';try{key=localStorage.getItem('adminKey')||''}catch(e){}
 let livePoll=null;
-function logout(){key='';try{localStorage.removeItem('adminKey')}catch(e){}clearInterval(livePoll);livePoll=null;dlg.close()}
+const badge=el('button','chip','','');badge.style.cssText='position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:19;display:none';
+badge.onclick=()=>{admin();showPanel()};
+function logout(){key='';try{localStorage.removeItem('adminKey')}catch(e){}clearInterval(livePoll);livePoll=null;badge.remove();hidePanel()}
 async function admin(action='list',target){
-  dlg.textContent='';el('button','chip','Close',dlg).onclick=()=>dlg.close();
+  dlg.textContent='';el('button','chip','Close',dlg).onclick=hidePanel;
   if(key)el('button','chip','Log out',dlg).onclick=logout;
   const input=el('input','q w','',dlg);input.type='password';input.placeholder='Admin key, then press Enter';
   input.onkeydown=e=>{if(e.key==='Enter'){key=input.value;try{localStorage.setItem('adminKey',key)}catch(e){}admin()}};
@@ -794,6 +801,7 @@ async function admin(action='list',target){
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw{status:r.status,text:d.error||'Couldn’t load the admin panel.'};
     msg.textContent=`Online: ${d.online.length} · Visits: ${d.visits.length} · Banned: ${d.bans.length}`;
+    badge.textContent='🟢 '+d.online.length+' online';if(!badge.isConnected)document.body.append(badge);badge.style.display='block';
     const button=(id,to)=>{if(id===d.you)return el('small','',' (you)',to);const on=d.bans.includes(id);el('button','chip',on?'Unban':'Ban',to).onclick=()=>admin(on?'unban':'ban',id)};
     // two sections you can open or close on their own
     const live=el('details','','',dlg);live.open=true;el('summary','',`🟢 Online right now (${d.online.length})`,live);
@@ -803,10 +811,10 @@ async function admin(action='list',target){
     d.bans.forEach(id=>button(id,el('p','note','Banned: '+id,list)));
     d.visits.forEach(v=>{const c=el('div','box note',`${new Date(v.time).toLocaleString()} · ${v.device} · ${v.place} · From: ${v.from} · ID ${v.id} `,list);button(v.id,c)});
   }catch(e){key='';try{localStorage.removeItem('adminKey')}catch(e){}input.hidden=false;msg.textContent=e?.text||'Couldn’t load the admin panel.';clearInterval(livePoll);livePoll=null;return}
-  clearInterval(livePoll);livePoll=setInterval(()=>{if(dlg.open&&key)admin()},15000); // keeps "online now" current while the panel is open
+  clearInterval(livePoll);livePoll=setInterval(()=>{if(key)admin()},15000); // keeps the floating badge and panel current, on every section, until logout
 }
 let taps=[];
-logo.onclick=()=>{const n=Date.now();taps=[...taps.filter(t=>n-t<3000),n];if(taps.length<5)return;taps=[];admin();dlg.showModal()};
+logo.onclick=()=>{const n=Date.now();taps=[...taps.filter(t=>n-t<3000),n];if(taps.length<5)return;taps=[];admin();showPanel()};
 
 // Broken link check: asks this site to visit each link, a few at a time
 (()=>{
