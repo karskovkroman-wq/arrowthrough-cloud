@@ -289,6 +289,30 @@ async function movies(env, range) {
   }
 }
 
+// Short link revealer: follows redirects and reads only where each one points
+async function unshort(typed) {
+  const check = text => {
+    const u = new URL(text);
+    if (!/^https?:$/.test(u.protocol) || u.port || u.username || !/\.[a-z]{2,}$/i.test(u.hostname) || /\.(local|internal|localhost)$/i.test(u.hostname)) throw new Error('blocked');
+    return u.href;
+  };
+  const steps = [];
+  try {
+    let next = check(/^https?:\/\//i.test(typed) ? typed : 'https://' + typed);
+    for (let i = 0; i < 8; i++) {
+      steps.push(next);
+      const res = await fetch(next, { redirect: 'manual', headers: { 'User-Agent': 'arrowthrough-link-check/1.0' }, signal: AbortSignal.timeout(8000) });
+      res.body?.cancel();
+      const to = res.status >= 300 && res.status < 400 && res.headers.get('location');
+      if (!to) return { steps };
+      next = check(new URL(to, next).href);
+    }
+    return { steps };
+  } catch (e) {
+    return steps.length > 1 ? { steps } : { error: 'Couldn’t check this link. Make sure it is a full web link.' };
+  }
+}
+
 // Player lookup: public info only, nothing is saved on the server
 async function ask(url, body) {
   const r = await fetch(url, { signal: AbortSignal.timeout(6000), method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
@@ -484,6 +508,7 @@ export default {
       if (path === '/api/jobs') return json(await jobs(env, url.searchParams.get('c') || ''));
       if (path === '/api/player') return json(await player(env, url.searchParams.get('site'), (url.searchParams.get('name') || '').trim()));
       if (path === '/api/movies') return json(await movies(env, url.searchParams.get('range')));
+      if (path === '/api/unshort') return json(await unshort((url.searchParams.get('url') || '').trim().slice(0, 500)));
       if (path === '/api/free') return json(await freebies(env, cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);

@@ -156,6 +156,149 @@ async function wikiList(to){
   el('p','note','English Wikipedia, views for '+String(wikiData.date).slice(0,10)+'. Updates daily.',box);
 }
 
+// 10 English words a day, in simple English. The day follows the phone's own clock and time zone
+const WORDS=`brave|not afraid to do hard things|She was brave and spoke first.
+borrow|take and give back later|Can I borrow your pen?
+quiet|with little noise|The room is quiet.
+honest|telling the truth|Be honest with me.
+improve|make or become better|I want to improve my English.
+tiny|very small|A tiny ant.
+proud|happy about something you did|I am proud of you.
+arrive|get to a place|We arrive at noon.
+empty|with nothing inside|The box is empty.
+share|let others have some|Share your food.
+curious|wanting to know|The cat is curious.
+delay|make something late|Rain will delay the game.
+gentle|soft and kind|Be gentle with the baby.
+choose|pick one|Choose a color.
+ancient|very, very old|An ancient city.
+protect|keep safe|Helmets protect your head.
+busy|having a lot to do|I am busy today.
+advice|words that help you decide|Give me some advice.
+rare|not seen often|A rare coin.
+invite|ask someone to come|Invite your friends.
+calm|not angry or worried|Stay calm.
+repair|fix something broken|He can repair bikes.
+huge|very big|A huge tree.
+promise|say you will surely do it|I promise to call.
+lonely|sad because you are alone|He felt lonely.
+collect|gather things together|I collect stamps.
+polite|showing good manners|It is polite to say thanks.
+avoid|stay away from|Avoid the busy road.
+bright|full of light|A bright lamp.
+explain|make something easy to understand|Please explain it again.
+nervous|a little afraid|I am nervous about the test.
+increase|make or become more|Prices increase.
+useful|helpful|A useful tool.
+forgive|stop being angry at someone|Please forgive me.
+enough|as much as you need|We have enough rice.
+notice|see or become aware of|Did you notice my haircut?
+generous|happy to give|She is generous.
+prepare|get ready|Prepare for school.
+narrow|not wide|A narrow street.
+decide|make up your mind|Decide what to eat.
+confused|not able to understand|I am confused.
+save|keep for later|Save your money.
+fragile|easy to break|The glass is fragile.
+succeed|do what you wanted to do|Work hard to succeed.
+strange|not normal|A strange sound.
+support|help and stand by|My family will support me.
+patient|able to wait calmly|Be patient.
+discover|find for the first time|They discover a cave.
+safe|not in danger|You are safe here.
+suggest|share an idea|I suggest we walk.
+famous|known by many people|A famous singer.
+reduce|make less|Reduce your screen time.
+lazy|not wanting to work|A lazy afternoon.
+allow|let someone do something|Phones are not allowed.
+sharp|able to cut easily|A sharp knife.
+remind|help someone remember|Remind me later.
+eager|wanting very much|He is eager to play.
+damage|harm something|Water can damage phones.
+simple|easy|A simple question.
+achieve|reach a goal|You can achieve it.
+grateful|thankful|I am grateful for your help.
+refuse|say no|I refuse to lie.
+crowded|full of people|A crowded bus.
+compare|see how things are alike or different|Compare the two prices.
+clever|quick to learn and think|A clever girl.
+attend|go to an event|I will attend class.
+weak|not strong|I feel weak today.
+accept|say yes to something|Accept the gift.
+hurry|move fast|Hurry, we are late.
+wise|able to make good choices|A wise old man.
+create|make something new|Create a drawing.
+silent|with no sound|The night was silent.
+trust|believe someone is honest|I trust you.
+exhausted|very tired|I am exhausted.
+warn|tell about a danger|Signs warn drivers.
+cheap|low in price|Cheap shoes.
+admit|say something is true|I admit my mistake.
+ordinary|normal, not special|An ordinary day.
+continue|keep going|Continue reading.
+rude|not polite|Do not be rude.
+expect|think something will happen|I expect rain.
+whisper|speak very softly|Whisper in the library.
+obvious|very easy to see|The answer is obvious.
+return|come or give back|Return the book.
+thirsty|needing a drink|I am thirsty.
+encourage|give hope or courage|Teachers encourage us.
+distant|far away|A distant star.
+apologize|say sorry|You should apologize.
+fresh|new, not old|Fresh bread.
+manage|be able to do something hard|I can manage it.
+anxious|very worried|She is anxious.
+observe|watch carefully|Observe the birds.
+steady|not shaking or changing|Keep your hand steady.
+require|need|Plants require water.
+joyful|very happy|A joyful song.
+prevent|stop something before it happens|Soap helps prevent sickness.
+common|seen often|A common name.
+wander|walk with no plan|We wander in the park.
+loyal|always staying true|A loyal friend.
+describe|say what something is like|Describe your house.
+ashamed|feeling bad about what you did|He felt ashamed.
+gather|come or bring together|People gather outside.
+severe|very bad|A severe storm.
+recover|get well again|Rest to recover.
+modest|not boasting|He is modest.
+exchange|give one thing for another|Exchange money.
+timid|shy and easily scared|A timid puppy.
+attempt|try|Attempt the puzzle.
+vivid|very clear and bright|A vivid dream.
+rescue|save from danger|Firemen rescue people.`.split('\n').map(x=>x.split('|'));
+function wordList(to){
+  const box=fold('📖 10 words of the day',to);box.textContent='';
+  el('p','note','English words with easy meanings. Pick a language to also see the meaning in it.',box);
+  const pick=el('select','chip w','',box),out=el('div','','',box);pick.setAttribute('aria-label','Explanation language');
+  const names=new Intl.DisplayNames(['en'],{type:'language'});
+  el('option','','English only',pick).value='';
+  'af am ar az be bg bn bs ca ceb cs cy da de el es et eu fa fi fil fr ga gl gu ha haw he hi hr ht hu hy id ig is it ja jv ka kk km kn ko ku ky lo lt lv mg mi mk ml mn mr ms mt my ne nl no ny or pa pl ps pt ro ru rw sd si sk sl sm so sq sr su sv sw ta te tg th tk tr tt ug uk ur uz vi xh yi yo yue zh-Hans zh-Hant zu ilo pam war'.split(' ').map(c=>[c,names.of(c)]).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([c,n])=>el('option','',n,pick).value=c);
+  pick.value=get('wordLang')||'';
+  const dayNow=()=>{const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5};
+  let shown,ask=0;
+  async function show(){
+    const n=++ask,day=dayNow(),lang=pick.value,start=day%(WORDS.length/10)*10,list=WORDS.slice(start,start+10);shown=day;out.textContent='';
+    el('p','note',new Date().toLocaleDateString('en',{dateStyle:'full'}),out);
+    const lines=list.map(([word,meaning,example],i)=>{const c=el('div','box note','',out);el('strong','',(i+1)+'. '+word,c);el('p','',meaning,c);el('small','','Example: '+example,c);return el('p','','',c)});
+    if(!lang)return;
+    const key=day+lang;let saved=get('wordTr'),got=saved?.key===key?saved.lines:null;
+    if(!got){
+      lines[0].textContent='Translating…';
+      try{const r=await fetch('/api/translate',{method:'POST',body:JSON.stringify({text:list.map((w,i)=>(i+1)+'. '+w[1]).join('\n'),from:'en',to:lang})});if(!r.ok)throw 0;
+        got=(await r.json()).text.split('\n').filter(x=>x.trim()).map(x=>x.replace(/^\s*\d+\s*[.)、．]\s*/,''));if(got.length!==10)throw 0;set('wordTr',{key,lines:got})}catch(e){got=null}
+      if(n!==ask)return;
+    }
+    lines.forEach((p,i)=>{p.textContent=got?got[i]:'';p.dir='auto'});
+    el('p','note',got?'Translation made by AI, so it can have mistakes.':'Couldn’t translate now. Choose the language again later.',out);
+    if(!got)pick.value='';
+  }
+  pick.onchange=()=>{set('wordLang',pick.value);show()};
+  const check=()=>{if(dayNow()!==shown){if(!pick.value)pick.value=get('wordLang')||'';show()}};
+  setInterval(check,6e4);document.addEventListener('visibilitychange',check);
+  show();
+}
+
 // Trending movies, ranked by Simkl. Today, week and month share one section; the choice is remembered
 let movieAsk=0;const movieData={};
 function movieList(to){
@@ -284,7 +427,7 @@ window.xToday=to=>{
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);thumb(group,name,c);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   }
-  freeList(to);dealsList(to);playerList(to);wikiList(to);movieList(to);historyList(to);
+  freeList(to);dealsList(to);playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}
@@ -703,6 +846,106 @@ async function camera(){
   if(n!==camAsk){s.getTracks().forEach(t=>t.stop());throw 0}
   return stream=s;
 }
+
+// Photo tools: the picture stays on the phone, nothing is uploaded
+function pickPhoto(to,label,capture,fn){
+  const input=el('input','','',to);input.type='file';input.accept='image/*';input.hidden=true;if(capture)input.capture='environment';
+  input.onchange=()=>{const f=input.files[0];input.value='';if(f)fn(f)};button(label,to,()=>input.click());
+}
+async function drawPhoto(file,max){
+  const url=URL.createObjectURL(file),img=new Image();img.src=url;
+  try{await img.decode()}finally{URL.revokeObjectURL(url)}
+  const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');
+  c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c;
+}
+function savePhoto(c,name,to){
+  c.toBlob(b=>{const view=el('img','','',to);view.src=URL.createObjectURL(b);view.alt='Your photo';view.style.cssText='width:100%;margin-top:8px';
+    const a=el('a','chip','⬇ Save photo',to);a.href=view.src;a.download=name;a.style.cssText='display:inline-block;margin-top:8px'},'image/jpeg',.92);
+}
+// Reads phone, date and location from a JPEG's hidden data
+async function hiddenInfo(file){
+  const v=new DataView(await file.slice(0,262144).arrayBuffer());
+  if(v.byteLength<4||v.getUint16(0)!==0xFFD8)return null;
+  const out={};
+  try{
+    for(let p=2;p+10<v.byteLength;p+=2+v.getUint16(p+2)){
+      if(v.getUint16(p)!==0xFFE1||v.getUint32(p+4)!==0x45786966)continue;
+      const t=p+10,le=v.getUint16(t)===0x4949,u16=o=>v.getUint16(t+o,le),u32=o=>v.getUint32(t+o,le);
+      const dir=o=>{const m={};for(let i=0,n=u16(o);i<n;i++){const e=o+2+i*12;m[u16(e)]=e}return m};
+      const text=e=>{if(!e)return'';const n=u32(e+4),o=n>4?u32(e+8):e+8;let s='';for(let i=0;i<n-1;i++)s+=String.fromCharCode(v.getUint8(t+o+i));return s.trim()};
+      const main=dir(u32(4));
+      out.Phone=(text(main[0x10F])+' '+text(main[0x110])).trim();
+      out.Taken=text((main[0x8769]?dir(u32(main[0x8769]+8))[0x9003]:0)||main[0x132]);
+      if(main[0x8825]){const g=dir(u32(main[0x8825]+8));
+        const deg=(e,ref,minus)=>{const o=u32(e+8);let d=0;for(let i=0;i<3;i++)d+=u32(o+i*8)/u32(o+i*8+4)/60**i;return (text(ref)===minus?-d:d).toFixed(5)};
+        if(g[2]&&g[4]){const at=deg(g[2],g[1],'S')+', '+deg(g[4],g[3],'W');if(!at.includes('NaN'))out.Location=at}}
+      break;
+    }
+  }catch(e){}
+  return out;
+}
+
+const cleaner=tool('Photo info cleaner');
+el('p','','See hidden details in a photo and remove them. The photo stays on your phone.',cleaner);
+let cleanAsk=0;
+pickPhoto(cleaner,'Choose a photo',false,async f=>{
+  const n=++cleanAsk;cleanOut.textContent='Reading…';
+  try{
+    const info=await hiddenInfo(f),c=await drawPhoto(f,4096);if(n!==cleanAsk)return;cleanOut.textContent='';
+    const found=Object.entries(info||{}).filter(x=>x[1]);
+    if(!info)el('p','note','I can only list details from JPG photos. The clean copy still has them removed.',cleanOut);
+    else if(!found.length)el('p','note','No phone, date or location found.',cleanOut);
+    else for(const [k,val] of found)el('p','note',k+': '+val,cleanOut);
+    el('p','note','Clean copy without hidden details:',cleanOut);savePhoto(c,'clean-photo.jpg',cleanOut);
+  }catch(e){cleanOut.textContent='Couldn’t open this photo.'}
+});
+const cleanOut=el('div','','',cleaner);
+
+const retro=tool('📷 Retro camera');
+el('p','','Take or choose a photo, then pick an old-style look.',retro);
+let retroFile=null,retroAsk=0;
+const usePhoto=f=>{retroFile=f;develop()};
+pickPhoto(retro,'Take a photo',true,usePhoto);pickPhoto(retro,'Choose from gallery',false,usePhoto);
+const look=el('select','chip w','',retro);look.setAttribute('aria-label','Photo style');
+for(const name of ['90s film','Old digicam','Black and white','Sepia','Game Boy'])el('option','',name,look);
+look.onchange=()=>develop();
+const retroOut=el('div','','',retro);
+async function develop(){
+  if(!retroFile)return;const n=++retroAsk,style=look.value;retroOut.textContent='Developing…';
+  try{
+    const c=await drawPhoto(retroFile,style==='Game Boy'?240:style==='Old digicam'?640:1600);if(n!==retroAsk)return;
+    const x=c.getContext('2d'),data=x.getImageData(0,0,c.width,c.height),d=data.data,w=c.width,h=c.height;
+    const green=[[15,56,15],[48,98,48],[139,172,15],[155,188,15]];
+    for(let i=0;i<d.length;i+=4){
+      let r=d[i],g=d[i+1],b=d[i+2];const l=.3*r+.59*g+.11*b;
+      if(style==='Black and white')r=g=b=(l-128)*1.2+128;
+      else if(style==='Sepia'){r=l*1.07+25;g=l*.9+12;b=l*.7}
+      else if(style==='Game Boy')[r,g,b]=green[Math.min(3,l>>6)];
+      else if(style==='Old digicam'){r=l+(r-l)*1.4+8;g=l+(g-l)*1.4+5;b=l+(b-l)*1.3+12}
+      else{const grain=(Math.random()-.5)*30,dx=(i/4%w)/w-.5,dy=(i/4/w|0)/h-.5,edge=1-(dx*dx+dy*dy)*.9;
+        r=(r*.9+35+grain)*edge;g=(g*.88+22+grain)*edge;b=(b*.75+25+grain)*edge}
+      d[i]=r;d[i+1]=g;d[i+2]=b;
+    }
+    x.putImageData(data,0,0);
+    if(style==='90s film'||style==='Old digicam'){const t=new Date(),s=Math.round(w/28);x.font='bold '+s+'px monospace';x.textAlign='right';x.fillStyle='#ff9d2e';x.fillText("'"+String(t.getFullYear()).slice(2)+' '+(t.getMonth()+1)+' '+t.getDate(),w-s,h-s)}
+    retroOut.textContent='';savePhoto(c,'retro-photo.jpg',retroOut);
+  }catch(e){retroOut.textContent='Couldn’t open this photo.'}
+}
+
+const short=tool('🔗 Short link revealer');
+el('p','','See where a short link goes before you open it.',short);
+const shortInput=el('input','chip w','',short);shortInput.type='url';shortInput.placeholder='Paste a short link';shortInput.setAttribute('aria-label','Short link');
+button('Show where it goes',short,async()=>{
+  const link=shortInput.value.trim();if(!link)return;shortOut.textContent='Checking…';
+  try{
+    const r=await fetch('/api/unshort?url='+encodeURIComponent(link)),j=await r.json();shortOut.textContent='';
+    if(j.error){el('p','note',j.error,shortOut);return}
+    j.steps.forEach((u,i)=>el('p','note',(i===j.steps.length-1?'Ends at: ':(i+1)+'. ')+u,shortOut).style.wordBreak='break-all');
+    el('p','note','This does not mean the link is safe. Some pages redirect again after you open them.',shortOut);
+    outLink('Check it on VirusTotal ↗','https://www.virustotal.com/gui/home/url',shortOut);
+  }catch(e){shortOut.textContent='Couldn’t check this link.'}
+});
+const shortOut=el('div','','',short);
 
 // QR
 const qr=tool('QR codes: scan or make');
