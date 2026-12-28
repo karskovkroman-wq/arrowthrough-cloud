@@ -184,6 +184,8 @@ function movieList(to){
       el('p','note','Updated '+new Date(d.at).toLocaleString(),out);
     }
     outLink('See more on Simkl ↗','https://simkl.com/movies/best-movies/most-watched/',out);
+    const lb=el('div','','',out);
+    for(const [label,path] of [['week','week'],['month','month']])outLink('Letterboxd: popular this '+label+' ↗','https://letterboxd.com/films/popular/this/'+path+'/',lb).style.marginRight='8px';
   }
   show();
 }
