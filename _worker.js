@@ -263,6 +263,32 @@ async function jobs(env, c) {
   }
 }
 
+// Most watched movies on Simkl: today, last 7 days or last 30 days. SIMKL_ID is the free app ID from simkl.com
+async function movies(env, range) {
+  const r = ['today', 'week', 'month'].includes(range) ? range : 'today';
+  const saved = await env.DATA?.get('movies:' + r, 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < (r === 'today' ? 36e5 : 216e5)) return saved;
+  try {
+    const q = new URLSearchParams({ client_id: env.SIMKL_ID || '', 'app-name': 'arrowthrough', 'app-version': '1.0' });
+    const res = await fetch(`https://data.simkl.in/discover/trending/movies/${r}_100.json?${q}`, { headers: { 'User-Agent': 'arrowthrough/1.0' }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(res.status);
+    const list = (await res.json()).filter(m => m.title).slice(0, 10).map(m => ({
+      title: m.title,
+      year: String(m.release_date || '').match(/\d{4}/)?.[0] || null,
+      link: 'https://simkl.com' + (String(m.url || '').startsWith('/') ? m.url : '/movies/'),
+      image: m.poster ? `https://wsrv.nl/?url=https://simkl.in/posters/${m.poster}_m.webp` : null,
+      watched: m.watched || null,
+      rating: m.ratings?.simkl?.rating || null }));
+    if (!list.length) throw new Error('No movies');
+    const body = { at: Date.now(), movies: list };
+    await env.DATA?.put('movies:' + r, JSON.stringify(body)).catch(() => {});
+    return body;
+  } catch (e) {
+    console.error('movies', e.message);
+    return saved || { at: null, movies: [] };
+  }
+}
+
 // Player lookup: public info only, nothing is saved on the server
 async function ask(url, body) {
   const r = await fetch(url, { signal: AbortSignal.timeout(6000), method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
@@ -341,10 +367,27 @@ async function ow_player(typed) {
     ['Most played heroes', heroes.join('\n') || 'not shown']] };
 }
 
+// Telegram: only what the public t.me page shows to anyone. No online status or last seen
+async function tg_player(typed) {
+  const name = typed.trim().replace(/^(https?:\/\/)?(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/[/?#].*$/, '');
+  if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(name)) return { error: 'Type a Telegram username, like @name.' };
+  const page = await (await get('https://t.me/' + name)).text();
+  if (!page.includes('tgme_page')) throw new Error('Unexpected page');
+  const part = c => clean(page.match(new RegExp(`<div class="${c}[^"]*"[^>]*>([\\s\\S]*?)</div>`))?.[1]);
+  const title = part('tgme_page_title');
+  if (!title) return { error: 'No public Telegram page found for that username.' };
+  const extra = part('tgme_page_extra');
+  const rows = [['Bio', part('tgme_page_description') || 'none shown']];
+  if (/subscriber|member/i.test(extra)) rows.push(['Size', extra]);
+  return { at: Date.now(), title, sub: '@' + name, url: 'https://t.me/' + name,
+    image: page.match(/<img class="tgme_page_photo_image" src="([^"]+)"/)?.[1] || null, rows };
+}
+
 async function player(env, site, name) {
-  try { if (site === 'ow') return await ow_player(name.slice(0, 40));
+  try { if (site === 'tg') return await tg_player(name.slice(0, 120));
+    if (site === 'ow') return await ow_player(name.slice(0, 40));
     return site === 'steam' ? await steam_player(env, name.slice(0, 120)) : await roblox_player(name.slice(0, 40)); }
-  catch (e) { console.error('player', e.message); return { error: (site === 'ow' ? 'Overwatch stats' : site === 'steam' ? 'Steam' : 'Roblox') + ' didn’t answer. Try again later.' }; }
+  catch (e) { console.error('player', e.message); return { error: (site === 'tg' ? 'Telegram' : site === 'ow' ? 'Overwatch stats' : site === 'steam' ? 'Steam' : 'Roblox') + ' didn’t answer. Try again later.' }; }
 }
 
 // Country tab: Google Trends, news about big events and government, and GDACS disaster alerts. Saved for 30 minutes
@@ -440,6 +483,7 @@ export default {
       if (path === '/api/tracker') return json(await tracker(env));
       if (path === '/api/jobs') return json(await jobs(env, url.searchParams.get('c') || ''));
       if (path === '/api/player') return json(await player(env, url.searchParams.get('site'), (url.searchParams.get('name') || '').trim()));
+      if (path === '/api/movies') return json(await movies(env, url.searchParams.get('range')));
       if (path === '/api/free') return json(await freebies(env, cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);

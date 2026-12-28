@@ -156,6 +156,38 @@ async function wikiList(to){
   el('p','note','English Wikipedia, views for '+String(wikiData.date).slice(0,10)+'. Updates daily.',box);
 }
 
+// Trending movies, ranked by Simkl. Today, week and month share one section; the choice is remembered
+let movieAsk=0;const movieData={};
+function movieList(to){
+  const box=fold('🎬 Trending movies on Simkl',to);box.textContent='';
+  const bar=el('div','row','',box),out=el('div','','',box);
+  const ranges=[['today','Today'],['week','This week'],['month','This month']];
+  let range=ranges.some(r=>r[0]===get('movieRange'))?get('movieRange'):'today';
+  const buttons=ranges.map(([key,label])=>{const b=el('button','chip w',label,bar);b.style.textAlign='center';b.onclick=()=>{range=key;set('movieRange',key);show()};return [key,b]});
+  async function show(){
+    const n=++movieAsk,key=range;
+    buttons.forEach(([k,b])=>{const on=k===key;b.setAttribute('aria-pressed',on);b.style.background=on?'var(--ink)':'';b.style.color=on?'var(--card)':''});
+    let d=movieData[key];
+    if(!d||Date.now()-d.got>9e5){
+      out.textContent='';el('p','chip','Loading…',out);
+      try{const r=await fetch('/api/movies?range='+key);if(!r.ok)throw 0;const j=await r.json();if(!j.movies.length)throw 0;d=movieData[key]={...j,got:Date.now()}}catch(e){}
+    }
+    if(n!==movieAsk)return;
+    out.textContent='';
+    if(!d)el('p','chip','Couldn’t load movies right now',out);
+    else{
+      d.movies.forEach((m,i)=>{const a=el('a','box card','',out);a.style.marginTop='8px';a.href=m.link;a.target='_blank';a.rel='noopener';
+        if(m.image){const p=el('img','','',a);p.alt='';p.loading='lazy';p.style.cssText='width:60px;height:90px;object-fit:cover';p.onerror=()=>p.remove();p.src=m.image}
+        const t=el('div','',(i+1)+'. '+m.title+(m.year?' ('+m.year+')':''),a);
+        if(m.watched)el('small','',Number(m.watched).toLocaleString()+' watched on Simkl',t);
+        if(m.rating)el('small','','★ '+m.rating+' / 10',t)});
+      el('p','note','Updated '+new Date(d.at).toLocaleString(),out);
+    }
+    outLink('See more on Simkl ↗','https://simkl.com/movies/best-movies/most-watched/',out);
+  }
+  show();
+}
+
 // Shortcut buttons at the top of Today. "More" pops up everything on the tab
 const jumpWin=el('dialog','','',document.body);
 function jumpBar(to,heading,first){
@@ -187,13 +219,13 @@ function status(p){
 function playerList(to){
   const d=el('details','fold','',to);d.open=!playerClosed;el('summary','','🔎 Player lookup',d);d.ontoggle=()=>{if(d.isConnected)playerClosed=!d.open};
   const card=el('div','box note','',d),site=el('select','','',card),name=el('input','q','',card),go=el('button','chip w','Search and save',card),list=el('div','','',card),out=el('div','','',d);
-  for(const [v,t] of [['roblox','Roblox'],['steam','Steam'],['ow','Overwatch']])el('option','',t,site).value=v;
-  site.style.cssText='width:100%;font:inherit;padding:8px;margin-bottom:8px;background:var(--card);color:var(--ink)';site.setAttribute('aria-label','Roblox or Steam');
-  const hint=()=>{name.placeholder=site.value==='ow'?'BattleTag, like Name#1234':site.value==='steam'?'Steam profile link or custom URL name':'Roblox username'};hint();site.onchange=hint;name.setAttribute('aria-label','Player name');go.style.marginTop='8px';
+  for(const [v,t] of [['roblox','Roblox'],['steam','Steam'],['ow','Overwatch'],['tg','Telegram']])el('option','',t,site).value=v;
+  site.style.cssText='width:100%;font:inherit;padding:8px;margin-bottom:8px;background:var(--card);color:var(--ink)';site.setAttribute('aria-label','Game or app');
+  const hint=()=>{name.placeholder=site.value==='tg'?'Telegram username, like @name':site.value==='ow'?'BattleTag, like Name#1234':site.value==='steam'?'Steam profile link or custom URL name':'Roblox username'};hint();site.onchange=hint;name.setAttribute('aria-label','Player name');go.style.marginTop='8px';
   const saved=()=>get('players')||[],same=(a,b)=>a.site===b.site&&a.name.toLowerCase()===b.name.toLowerCase();
   const names=()=>{list.textContent='';saved().forEach(p=>{const row=el('div','','',list);row.style.cssText='display:flex;gap:6px;margin-top:8px';
-    const open=el('button','chip',({steam:'Steam: ',ow:'Overwatch: '}[p.site]||'Roblox: ')+p.label,row);open.style.cssText='flex:1;min-width:0;text-align:left;overflow:hidden';open.onclick=()=>look(p);
-    if(p.site!=='ow'){const mark=el('span','','⚪ ',null);open.prepend(mark);status(p).then(d=>mark.textContent=d+' ')} // Overwatch has no online status
+    const open=el('button','chip',({steam:'Steam: ',ow:'Overwatch: ',tg:'Telegram: '}[p.site]||'Roblox: ')+p.label,row);open.style.cssText='flex:1;min-width:0;text-align:left;overflow:hidden';open.onclick=()=>look(p);
+    if(p.site!=='ow'&&p.site!=='tg'){const mark=el('span','','⚪ ',null);open.prepend(mark);status(p).then(d=>mark.textContent=d+' ')} // Overwatch and Telegram have no public online status
     el('button','chip','Remove',row).onclick=()=>{set('players',saved().filter(x=>!same(x,p)));if(playerShown&&same(playerShown.who,p)){playerShown=null;out.textContent=''}names()}})};
   const show=()=>{
     out.textContent='';if(!playerShown)return;const r=playerShown.data;
@@ -202,7 +234,7 @@ function playerList(to){
     if(/^https:/.test(r.image)){const i=el('img','','',top);i.src=r.image;i.alt='';i.style.cssText='width:96px;height:96px'}
     const t=el('div','',r.title,top);el('small','',r.sub,t);
     for(const [label,value] of r.rows){const b=el('div','box note',label+':\n'+(label==='Status'?dot(value)+' ':'')+value,out);b.style.cssText='margin-top:8px;white-space:pre-line'}
-    el('p','note','Checked '+new Date(r.at).toLocaleString()+'. Public info only. 🟢 online · 🔴 offline or hidden · ⚪ not shown',out);
+    el('p','note','Checked '+new Date(r.at).toLocaleString()+'. Public info only.'+(playerShown.who.site==='tg'?'':' 🟢 online · 🔴 offline or hidden · ⚪ not shown'),out);
   };
   async function look(p){
     const n=++playerAsk;out.textContent='';el('p','chip','Searching…',out);
@@ -250,7 +282,7 @@ window.xToday=to=>{
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);thumb(group,name,c);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   }
-  freeList(to);dealsList(to);playerList(to);wikiList(to);historyList(to);
+  freeList(to);dealsList(to);playerList(to);wikiList(to);movieList(to);historyList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}
@@ -780,7 +812,7 @@ setInterval(check,30000);document.addEventListener('visibilitychange',check);
 // Admin: click the logo
 const dlg=el('div','box','',document.body),logo=document.querySelector('.logo');
 // A docked panel, not a pop-up: it stays open while you use Links, Today, News, Tools, Near me or Country underneath it
-dlg.style.cssText='display:none;position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top,0px));max-height:70vh;overflow-y:auto;overscroll-behavior:contain;z-index:18;padding:10px';
+dlg.style.cssText='display:none;position:fixed;left:8px;right:8px;top:calc(60px + env(safe-area-inset-top,0px));max-height:60vh;overflow-y:auto;overscroll-behavior:contain;z-index:18;padding:10px';
 dlg.open=false;
 const showPanel=()=>{dlg.style.display='block';dlg.open=true;badge.style.display='none'};
 const hidePanel=()=>{dlg.style.display='none';dlg.open=false;if(key)badge.style.display='block'};
