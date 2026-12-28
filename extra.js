@@ -779,24 +779,33 @@ setInterval(check,30000);document.addEventListener('visibilitychange',check);
 
 // Admin: click the logo
 const dlg=el('dialog','','',document.body),logo=document.querySelector('.logo');
-let key='';
+let key='';try{key=sessionStorage.getItem('adminKey')||''}catch(e){}
+let livePoll=null;
+function logout(){key='';try{sessionStorage.removeItem('adminKey')}catch(e){}clearInterval(livePoll);livePoll=null;dlg.close()}
 async function admin(action='list',target){
-  dlg.textContent='';el('button','chip','Close',dlg).onclick=()=>{key='';dlg.close()};
+  dlg.textContent='';el('button','chip','Close',dlg).onclick=()=>dlg.close();
+  if(key)el('button','chip','Log out',dlg).onclick=logout;
   const input=el('input','q w','',dlg);input.type='password';input.placeholder='Admin key, then press Enter';
-  input.onkeydown=e=>{if(e.key==='Enter'){key=input.value;admin()}};
+  input.onkeydown=e=>{if(e.key==='Enter'){key=input.value;try{sessionStorage.setItem('adminKey',key)}catch(e){}admin()}};
   if(!key)return;
   input.hidden=true;const msg=el('p','','Loading…',dlg);
   try{
     const r=await fetch('/api/admin',{method:'POST',headers:{'x-key':key},body:JSON.stringify({action,target})});
-    if(!r.ok)throw r.status;const d=await r.json();
-    msg.textContent='Latest visits: '+d.visits.length+' · Banned: '+d.bans.length;
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw{status:r.status,text:d.error||'Couldn’t load the admin panel.'};
+    msg.textContent=`Latest visits: ${d.visits.length} · Banned: ${d.bans.length}`;
     const button=(id,to)=>{if(id===d.you)return el('small','',' (you)',to);const on=d.bans.includes(id);el('button','chip',on?'Unban':'Ban',to).onclick=()=>admin(on?'unban':'ban',id)};
+    el('h2','','🟢 Online right now ('+d.online.length+')',dlg);
+    if(!d.online.length)el('p','note','Nobody else right now',dlg);
+    d.online.sort((a,b)=>b.time-a.time).forEach(v=>{const c=el('div','box note',`${v.place||'Unknown'} · ${v.device} · ID ${v.id}`,dlg);button(v.id,c)});
+    el('h2','','Recent visits',dlg);
     d.bans.forEach(id=>button(id,el('p','note','Banned: '+id,dlg)));
     d.visits.forEach(v=>{const c=el('div','box note',`${new Date(v.time).toLocaleString()} · ${v.device} · ${v.place} · From: ${v.from} · ID ${v.id} `,dlg);button(v.id,c)});
-  }catch(e){key='';input.hidden=false;msg.textContent=e===401?'Wrong key, or ADMIN_KEY isn’t set.':'Couldn’t load the admin panel.'}
+  }catch(e){key='';try{sessionStorage.removeItem('adminKey')}catch(e){}input.hidden=false;msg.textContent=e?.text||'Couldn’t load the admin panel.';clearInterval(livePoll);livePoll=null;return}
+  clearInterval(livePoll);livePoll=setInterval(()=>{if(dlg.open&&key)admin()},15000); // keeps "online now" current while the panel is open
 }
 let taps=[];
-logo.onclick=()=>{const n=Date.now();taps=[...taps.filter(t=>n-t<3000),n];if(taps.length<5)return;taps=[];key='';admin();dlg.showModal()};
+logo.onclick=()=>{const n=Date.now();taps=[...taps.filter(t=>n-t<3000),n];if(taps.length<5)return;taps=[];admin();dlg.showModal()};
 
 // Broken link check: asks this site to visit each link, a few at a time
 (()=>{

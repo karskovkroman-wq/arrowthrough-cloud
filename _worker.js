@@ -366,9 +366,16 @@ async function nation(env, cc) {
 }
 
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('');
+// Compares two admin keys without letting the time it takes give away how much of the key was right
+async function sameKey(a, b) {
+  const [x, y] = await Promise.all([a, b].map(k => crypto.subtle.digest('SHA-256', new TextEncoder().encode(k))));
+  const u = new Uint8Array(x), v = new Uint8Array(y);
+  let diff = 0; for (let i = 0; i < 32; i++) diff |= u[i] ^ v[i];
+  return diff === 0;
+}
 const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Phone' : 'Computer') + ' · ' +
   (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
-const json = d => Response.json(d, { headers: { 'Cache-Control': 'no-store' } });
+const json = (d, status) => Response.json(d, { status, headers: { 'Cache-Control': 'no-store' } });
 
 // Broken link check. Only addresses that are on the site's own page can be checked
 async function check(env, here, target) {
@@ -386,24 +393,41 @@ async function check(env, here, target) {
 
 export default {
   async fetch(req, env, ctx) {
-    const url = new URL(req.url), path = url.pathname, key = env.ADMIN_KEY || '', cf = req.cf || {};
-    const id = await hash((req.headers.get('cf-connecting-ip') || '') + key);
+    const url = new URL(req.url), path = url.pathname, cf = req.cf || {};
+    const key = (env.ADMIN_KEY || '').length >= 12 ? env.ADMIN_KEY : '';
+    const id = await hash((req.headers.get('cf-connecting-ip') || '') + key), now = Date.now();
     try {
       if (path === '/api/admin') {
-        if (req.method !== 'POST' || key.length < 12 || req.headers.get('x-key') !== key) return new Response('No', { status: 401 });
+        if (req.method !== 'POST' || !key) return json({ error: 'ADMIN_KEY isn’t set.' }, 401);
+        const tried = req.headers.get('x-key') || '';
+        const lockId = 'lock/' + id, lock = await env.DATA.get(lockId, 'json').catch(() => null) || { fails: 0 };
+        if (lock.until > now) return json({ error: 'Too many wrong tries. Try again in ' + Math.ceil((lock.until - now) / 60000) + ' minute(s).' }, 429);
+        if (!await sameKey(tried, key)) {
+          const fails = lock.fails + 1, locked = fails >= 6;
+          await env.DATA.put(lockId, JSON.stringify({ fails: locked ? 0 : fails, until: locked ? now + 9e5 : 0 }), { expirationTtl: 900 }).catch(() => {});
+          return json({ error: locked ? 'Too many wrong tries. Try again in 15 minutes.' : 'Wrong key.' }, locked ? 429 : 401);
+        }
+        await env.DATA.delete(lockId).catch(() => {});
         const { action, target } = await req.json();
         let bans = await env.DATA.get('bans', 'json') || [];
         if (action === 'ban' && target !== id) bans = [...new Set([...bans, target])];
         if (action === 'unban') bans = bans.filter(b => b !== target);
         if (action !== 'list') await env.DATA.put('bans', JSON.stringify(bans));
-        const { keys } = await env.DATA.list({ prefix: 'v/', limit: 60 });
-        return json({ you: id, bans, visits: keys.map(k => k.metadata).filter(Boolean) });
+        const [{ keys: keys2 }, onlineKeys] = await Promise.all([env.DATA.list({ prefix: 'v/', limit: 60 }), env.DATA.list({ prefix: 'online/' })]);
+        const online = onlineKeys.keys.map(k => ({ id: k.name.slice(7), ...k.metadata }));
+        return json({ you: id, bans, online, visits: keys2.map(k => k.metadata).filter(Boolean) });
       }
       const bans = await env.DATA?.get('bans', 'json').catch(() => null) || [];
       if (bans.includes(id)) return new Response('You are banned from this site.', { status: 403 });
       if (path === '/api/check') return json(await check(env, url, url.searchParams.get('url') || ''));
       if (path === '/api/geo') return json({ country: cf.country, city: cf.city, lat: cf.latitude && +cf.latitude, lon: cf.longitude && +cf.longitude });
-      if (path === '/api/ping') return json({ ok: true });
+      if (path === '/api/ping') {
+        const bans = await env.DATA?.get('bans', 'json').catch(() => null) || [];
+        if (bans.includes(id)) return new Response('Banned', { status: 403 });
+        // "online now": a short-lived marker, refreshed by each visitor's own ping. Nothing personal is kept
+        ctx.waitUntil(env.DATA.put('online/' + id, String(now), { expirationTtl: 90, metadata: { place: [cf.city, cf.country].filter(Boolean).join(', ') || 'Unknown', device: device(req.headers.get('user-agent') || '') } }).catch(() => {}));
+        return json({ ok: true });
+      }
       if (path === '/api/roblox') return json(await roblox(env));
       if (path === '/api/steam') return json(await steam(env));
       if (path === '/api/local') return await local(cf, (url.searchParams.get('q') || '').replace(/[^\p{L}\p{M}\p{N} ,'.-]/gu,'').trim().slice(0,60))
@@ -421,7 +445,6 @@ export default {
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);
       if (path === '/api/feed') return json(await feed(env));
       if (req.method === 'GET' && (path === '/' || path === '/index.html') && env.DATA) {
-        const now = Date.now();
         ctx.waitUntil(env.DATA.put(`v/${1e13 - now}-${id}`, '', { expirationTtl: 2592000, metadata: { id, time: now,
           device: device(req.headers.get('user-agent') || ''), place: [cf.city, cf.country].filter(Boolean).join(', ') || 'Unknown',
           from: url.searchParams.has('fbclid') ? 'Facebook' : (req.headers.get('referer') || 'Direct or hidden').slice(0,100) } }).catch(() => {}));
