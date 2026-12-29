@@ -156,145 +156,36 @@ async function wikiList(to){
   el('p','note','English Wikipedia, views for '+String(wikiData.date).slice(0,10)+'. Updates daily.',box);
 }
 
-// 10 English words a day, in simple English. The day follows the phone's own clock and time zone
-const WORDS=`brave|not afraid to do hard things|She was brave and spoke first.
-borrow|take and give back later|Can I borrow your pen?
-quiet|with little noise|The room is quiet.
-honest|telling the truth|Be honest with me.
-improve|make or become better|I want to improve my English.
-tiny|very small|A tiny ant.
-proud|happy about something you did|I am proud of you.
-arrive|get to a place|We arrive at noon.
-empty|with nothing inside|The box is empty.
-share|let others have some|Share your food.
-curious|wanting to know|The cat is curious.
-delay|make something late|Rain will delay the game.
-gentle|soft and kind|Be gentle with the baby.
-choose|pick one|Choose a color.
-ancient|very, very old|An ancient city.
-protect|keep safe|Helmets protect your head.
-busy|having a lot to do|I am busy today.
-advice|words that help you decide|Give me some advice.
-rare|not seen often|A rare coin.
-invite|ask someone to come|Invite your friends.
-calm|not angry or worried|Stay calm.
-repair|fix something broken|He can repair bikes.
-huge|very big|A huge tree.
-promise|say you will surely do it|I promise to call.
-lonely|sad because you are alone|He felt lonely.
-collect|gather things together|I collect stamps.
-polite|showing good manners|It is polite to say thanks.
-avoid|stay away from|Avoid the busy road.
-bright|full of light|A bright lamp.
-explain|make something easy to understand|Please explain it again.
-nervous|a little afraid|I am nervous about the test.
-increase|make or become more|Prices increase.
-useful|helpful|A useful tool.
-forgive|stop being angry at someone|Please forgive me.
-enough|as much as you need|We have enough rice.
-notice|see or become aware of|Did you notice my haircut?
-generous|happy to give|She is generous.
-prepare|get ready|Prepare for school.
-narrow|not wide|A narrow street.
-decide|make up your mind|Decide what to eat.
-confused|not able to understand|I am confused.
-save|keep for later|Save your money.
-fragile|easy to break|The glass is fragile.
-succeed|do what you wanted to do|Work hard to succeed.
-strange|not normal|A strange sound.
-support|help and stand by|My family will support me.
-patient|able to wait calmly|Be patient.
-discover|find for the first time|They discover a cave.
-safe|not in danger|You are safe here.
-suggest|share an idea|I suggest we walk.
-famous|known by many people|A famous singer.
-reduce|make less|Reduce your screen time.
-lazy|not wanting to work|A lazy afternoon.
-allow|let someone do something|Phones are not allowed.
-sharp|able to cut easily|A sharp knife.
-remind|help someone remember|Remind me later.
-eager|wanting very much|He is eager to play.
-damage|harm something|Water can damage phones.
-simple|easy|A simple question.
-achieve|reach a goal|You can achieve it.
-grateful|thankful|I am grateful for your help.
-refuse|say no|I refuse to lie.
-crowded|full of people|A crowded bus.
-compare|see how things are alike or different|Compare the two prices.
-clever|quick to learn and think|A clever girl.
-attend|go to an event|I will attend class.
-weak|not strong|I feel weak today.
-accept|say yes to something|Accept the gift.
-hurry|move fast|Hurry, we are late.
-wise|able to make good choices|A wise old man.
-create|make something new|Create a drawing.
-silent|with no sound|The night was silent.
-trust|believe someone is honest|I trust you.
-exhausted|very tired|I am exhausted.
-warn|tell about a danger|Signs warn drivers.
-cheap|low in price|Cheap shoes.
-admit|say something is true|I admit my mistake.
-ordinary|normal, not special|An ordinary day.
-continue|keep going|Continue reading.
-rude|not polite|Do not be rude.
-expect|think something will happen|I expect rain.
-whisper|speak very softly|Whisper in the library.
-obvious|very easy to see|The answer is obvious.
-return|come or give back|Return the book.
-thirsty|needing a drink|I am thirsty.
-encourage|give hope or courage|Teachers encourage us.
-distant|far away|A distant star.
-apologize|say sorry|You should apologize.
-fresh|new, not old|Fresh bread.
-manage|be able to do something hard|I can manage it.
-anxious|very worried|She is anxious.
-observe|watch carefully|Observe the birds.
-steady|not shaking or changing|Keep your hand steady.
-require|need|Plants require water.
-joyful|very happy|A joyful song.
-prevent|stop something before it happens|Soap helps prevent sickness.
-common|seen often|A common name.
-wander|walk with no plan|We wander in the park.
-loyal|always staying true|A loyal friend.
-describe|say what something is like|Describe your house.
-ashamed|feeling bad about what you did|He felt ashamed.
-gather|come or bring together|People gather outside.
-severe|very bad|A severe storm.
-recover|get well again|Rest to recover.
-modest|not boasting|He is modest.
-exchange|give one thing for another|Exchange money.
-timid|shy and easily scared|A timid puppy.
-attempt|try|Attempt the puzzle.
-vivid|very clear and bright|A vivid dream.
-rescue|save from danger|Firemen rescue people.`.split('\n').map(x=>x.split('|'));
+// 10 words a day to learn a language, explained in English. The day follows the phone's own clock and time zone
+const WORD_LANGS='en ar bn zh ceb cs nl fil fr de el he hi hu id it ja ko ms fa pl pt ro ru es sw sv ta th tr uk ur vi'.split(' ');
 function wordList(to){
   const box=fold('📖 10 words of the day',to);box.textContent='';
-  el('p','note','English words with easy meanings. Pick a language to also see the meaning in it.',box);
-  const pick=el('select','chip w','',box),out=el('div','','',box);pick.setAttribute('aria-label','Explanation language');
+  el('p','note','Choose a language to learn. Meanings are in English.',box);
+  const pick=el('select','chip w','',box),out=el('div','','',box);pick.setAttribute('aria-label','Language to learn');
   const names=new Intl.DisplayNames(['en'],{type:'language'});
-  el('option','','English only',pick).value='';
-  'af am ar az be bg bn bs ca ceb cs cy da de el es et eu fa fi fil fr ga gl gu ha haw he hi hr ht hu hy id ig is it ja jv ka kk km kn ko ku ky lo lt lv mg mi mk ml mn mr ms mt my ne nl no ny or pa pl ps pt ro ru rw sd si sk sl sm so sq sr su sv sw ta te tg th tk tr tt ug uk ur uz vi xh yi yo yue zh-Hans zh-Hant zu ilo pam war'.split(' ').map(c=>[c,names.of(c)]).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([c,n])=>el('option','',n,pick).value=c);
-  pick.value=get('wordLang')||'';
+  WORD_LANGS.map(c=>[c,names.of(c)]).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([c,n])=>el('option','',n,pick).value=c);
+  pick.value=WORD_LANGS.includes(get('wordLang'))?get('wordLang'):'en';
   const dayNow=()=>{const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5};
   let shown,ask=0;
   async function show(){
-    const n=++ask,day=dayNow(),lang=pick.value,start=day%(WORDS.length/10)*10,list=WORDS.slice(start,start+10);shown=day;out.textContent='';
+    const n=++ask,day=dayNow(),lang=pick.value;shown=day;out.textContent='';el('p','chip','Loading…',out);
+    let d=null;
+    try{const r=await fetch('/api/words?lang='+lang+'&day='+day);if(!r.ok)throw 0;d=await r.json()}catch(e){}
+    if(n!==ask)return;
+    out.textContent='';
+    if(!d?.words){el('p','note','Couldn’t load these words now. Try again later.',out);button('Try again',out,show);shown=null;return}
     el('p','note',new Date().toLocaleDateString('en',{dateStyle:'full'}),out);
-    const lines=list.map(([word,meaning,example],i)=>{const c=el('div','box note','',out);el('strong','',(i+1)+'. '+word,c);el('p','',meaning,c);el('small','','Example: '+example,c);return el('p','','',c)});
-    if(!lang)return;
-    const key=day+lang;let saved=get('wordTr'),got=saved?.key===key?saved.lines:null;
-    if(!got){
-      lines[0].textContent='Translating…';
-      try{const r=await fetch('/api/translate',{method:'POST',body:JSON.stringify({text:list.map((w,i)=>(i+1)+'. '+w[1]).join('\n'),from:'en',to:lang})});if(!r.ok)throw 0;
-        got=(await r.json()).text.split('\n').filter(x=>x.trim()).map(x=>x.replace(/^\s*\d+\s*[.)、．]\s*/,''));if(got.length!==10)throw 0;set('wordTr',{key,lines:got})}catch(e){got=null}
-      if(n!==ask)return;
-    }
-    lines.forEach((p,i)=>{p.textContent=got?got[i]:'';p.dir='auto'});
-    el('p','note',got?'Translation made by AI, so it can have mistakes.':'Couldn’t translate now. Choose the language again later.',out);
-    if(!got)pick.value='';
+    d.words.forEach((w,i)=>{const c=el('div','box note','',out);
+      const big=el('strong','',(i+1)+'. ',c),word=el('bdi','',w.word,big);word.lang=lang;
+      if(w.say)el('small','','Say it: '+w.say,c);
+      el('p','',(lang==='en'?'':w.english+': ')+w.meaning,c);el('small','','Example: '+w.example,c);
+      if(window.speechSynthesis){const b=el('button','chip','🔊 Listen',c);b.style.cssText='display:block;margin-top:8px';
+        b.onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(w.word);u.lang=lang;u.rate=.8;speechSynthesis.speak(u)}}
+    });
+    if(lang!=='en')el('p','note','These words are made by AI, so check anything important. Listen needs a voice for this language on your phone.',out);
   }
   pick.onchange=()=>{set('wordLang',pick.value);show()};
-  const check=()=>{if(dayNow()!==shown){if(!pick.value)pick.value=get('wordLang')||'';show()}};
+  const check=()=>{if(shown&&dayNow()!==shown)show()};
   setInterval(check,6e4);document.addEventListener('visibilitychange',check);
   show();
 }
@@ -364,13 +255,13 @@ function status(p){
 function playerList(to){
   const d=el('details','fold','',to);d.open=!playerClosed;el('summary','','🔎 Player lookup',d);d.ontoggle=()=>{if(d.isConnected)playerClosed=!d.open};
   const card=el('div','box note','',d),site=el('select','','',card),name=el('input','q','',card),go=el('button','chip w','Search and save',card),list=el('div','','',card),out=el('div','','',d);
-  for(const [v,t] of [['roblox','Roblox'],['steam','Steam'],['ow','Overwatch'],['tg','Telegram']])el('option','',t,site).value=v;
+  for(const [v,t] of [['roblox','Roblox'],['steam','Steam'],['ow','Overwatch'],['tg','Telegram'],['snap','Snapchat']])el('option','',t,site).value=v;
   site.style.cssText='width:100%;font:inherit;padding:8px;margin-bottom:8px;background:var(--card);color:var(--ink)';site.setAttribute('aria-label','Game or app');
-  const hint=()=>{name.placeholder=site.value==='tg'?'Telegram username, like @name':site.value==='ow'?'BattleTag, like Name#1234':site.value==='steam'?'Steam profile link or custom URL name':'Roblox username'};hint();site.onchange=hint;name.setAttribute('aria-label','Player name');go.style.marginTop='8px';
+  const hint=()=>{name.placeholder=site.value==='snap'?'Snapchat username':site.value==='tg'?'Telegram username, like @name':site.value==='ow'?'BattleTag, like Name#1234':site.value==='steam'?'Steam profile link or custom URL name':'Roblox username'};hint();site.onchange=hint;name.setAttribute('aria-label','Player name');go.style.marginTop='8px';
   const saved=()=>get('players')||[],same=(a,b)=>a.site===b.site&&a.name.toLowerCase()===b.name.toLowerCase();
   const names=()=>{list.textContent='';saved().forEach(p=>{const row=el('div','','',list);row.style.cssText='display:flex;gap:6px;margin-top:8px';
-    const open=el('button','chip',({steam:'Steam: ',ow:'Overwatch: ',tg:'Telegram: '}[p.site]||'Roblox: ')+p.label,row);open.style.cssText='flex:1;min-width:0;text-align:left;overflow:hidden';open.onclick=()=>look(p);
-    if(p.site!=='ow'&&p.site!=='tg'){const mark=el('span','','⚪ ',null);open.prepend(mark);status(p).then(d=>mark.textContent=d+' ')} // Overwatch and Telegram have no public online status
+    const open=el('button','chip',({steam:'Steam: ',ow:'Overwatch: ',tg:'Telegram: ',snap:'Snapchat: '}[p.site]||'Roblox: ')+p.label,row);open.style.cssText='flex:1;min-width:0;text-align:left;overflow:hidden';open.onclick=()=>look(p);
+    if(!['ow','tg','snap'].includes(p.site)){const mark=el('span','','⚪ ',null);open.prepend(mark);status(p).then(d=>mark.textContent=d+' ')} // no public online status for Overwatch, Telegram or Snapchat
     el('button','chip','Remove',row).onclick=()=>{set('players',saved().filter(x=>!same(x,p)));if(playerShown&&same(playerShown.who,p)){playerShown=null;out.textContent=''}names()}})};
   const show=()=>{
     out.textContent='';if(!playerShown)return;const r=playerShown.data;
@@ -379,12 +270,17 @@ function playerList(to){
     if(/^https:/.test(r.image)){const i=el('img','','',top);i.src=r.image;i.alt='';i.style.cssText='width:96px;height:96px'}
     const t=el('div','',r.title,top);el('small','',r.sub,t);
     for(const [label,value] of r.rows){const b=el('div','box note',label+':\n'+(label==='Status'?dot(value)+' ':'')+value,out);b.style.cssText='margin-top:8px;white-space:pre-line'}
-    el('p','note','Checked '+new Date(r.at).toLocaleString()+'. Public info only.'+(playerShown.who.site==='tg'?'':' 🟢 online · 🔴 offline or hidden · ⚪ not shown'),out);
+    el('p','note',playerShown.who.site==='snap'?'Tap the card to see the page on Snapchat. This site does not check if the account exists.':'Checked '+new Date(r.at).toLocaleString()+'. Public info only.'+(playerShown.who.site==='tg'?'':' 🟢 online · 🔴 offline or hidden · ⚪ not shown'),out);
   };
   async function look(p){
     const n=++playerAsk;out.textContent='';el('p','chip','Searching…',out);
     let data;
-    try{const r=await fetch('/api/player?site='+p.site+'&name='+encodeURIComponent(p.name));if(!r.ok)throw 0;data=await r.json()}catch(e){data={error:'Couldn’t check right now. Try again.'}}
+    // Snapchat does not allow automatic copying of its pages, so this only opens the public page
+    if(p.site==='snap'){
+      const id=p.name.trim().replace(/^(https?:\/\/)?(www\.)?snapchat\.com\/(add\/|@)/i,'').replace(/^@/,'').replace(/[/?#].*$/,'');
+      data=/^[a-z][a-z0-9._-]{1,13}[a-z0-9]$/i.test(id)?{title:id,sub:'Open on Snapchat ↗',url:'https://www.snapchat.com/add/'+id,rows:[]}:{error:'Type a Snapchat username.'};
+      if(!data.error)p={site:'snap',name:id};
+    }else try{const r=await fetch('/api/player?site='+p.site+'&name='+encodeURIComponent(p.name));if(!r.ok)throw 0;data=await r.json()}catch(e){data={error:'Couldn’t check right now. Try again.'}}
     if(n!==playerAsk)return;
     if(!data.error){const who={site:p.site,name:p.name,label:data.title},all=saved(),at=all.findIndex(x=>same(x,who));at<0?all.push(who):all[at]=who;set('players',all)}
     playerShown={who:p,data};

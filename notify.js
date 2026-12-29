@@ -23,7 +23,7 @@ const head=(d,title)=>{d.textContent='';el('button','chip','Close',d).onclick=()
 
 // THE GUIDE. Add a line here whenever a new feature is added to the site
 const ABOUT=[
-'🔎 Look up public account info for TikTok, Instagram, Roblox, Pinterest, Minecraft, Steam, Xbox, PSN and Telegram, using the tools on Links and Player lookup on Today',
+'🔎 Look up public account info for TikTok, Instagram, Roblox, Pinterest, Minecraft, Steam, Xbox, PSN, Telegram and Snapchat, using the tools on Links and Player lookup on Today',
 '🧑 Search a username, email or name to find public things about it',
 '🎵 See when a TikTok video was uploaded',
 '🖼️ Reverse search a photo, check its hidden info, or remove that info from your own photo',
@@ -34,7 +34,7 @@ const ABOUT=[
 '📸 Give photos an old-style look with Retro camera',
 '↪️ Use Short link revealer to see where a short link goes before opening it',
 '🗜️ Open Low Quality Image in Art & photos to compress pictures or make them look low quality',
-'📖 Learn 10 English words a day with easy meanings on Today, with translation into other languages',
+'📖 Learn 10 new words a day on Today in English or another language, with easy English meanings and a Listen button',
 '🎁 See free games on Epic with countdowns in your own time, plus free and sale games on Steam',
 '⏳ Count down to the next Steam sales',
 '✅ Check if an app or website is having problems',

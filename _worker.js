@@ -289,6 +289,143 @@ async function movies(env, range) {
   }
 }
 
+// 10 words a day. Each language gets its own set; AI writes the word in that language, once a day
+const WORD_LANGS = 'en ar bn zh ceb cs nl fil fr de el he hi hu id it ja ko ms fa pl pt ro ru es sw sv ta th tr uk ur vi'.split(' ');
+const WORDS = `brave|not afraid to do hard things|She was brave and spoke first.
+borrow|take and give back later|Can I borrow your pen?
+quiet|with little noise|The room is quiet.
+honest|telling the truth|Be honest with me.
+improve|make or become better|I want to improve my English.
+tiny|very small|A tiny ant.
+proud|happy about something you did|I am proud of you.
+arrive|get to a place|We arrive at noon.
+empty|with nothing inside|The box is empty.
+share|let others have some|Share your food.
+curious|wanting to know|The cat is curious.
+delay|make something late|Rain will delay the game.
+gentle|soft and kind|Be gentle with the baby.
+choose|pick one|Choose a color.
+ancient|very, very old|An ancient city.
+protect|keep safe|Helmets protect your head.
+busy|having a lot to do|I am busy today.
+advice|words that help you decide|Give me some advice.
+rare|not seen often|A rare coin.
+invite|ask someone to come|Invite your friends.
+calm|not angry or worried|Stay calm.
+repair|fix something broken|He can repair bikes.
+huge|very big|A huge tree.
+promise|say you will surely do it|I promise to call.
+lonely|sad because you are alone|He felt lonely.
+collect|gather things together|I collect stamps.
+polite|showing good manners|It is polite to say thanks.
+avoid|stay away from|Avoid the busy road.
+bright|full of light|A bright lamp.
+explain|make something easy to understand|Please explain it again.
+nervous|a little afraid|I am nervous about the test.
+increase|make or become more|Prices increase.
+useful|helpful|A useful tool.
+forgive|stop being angry at someone|Please forgive me.
+enough|as much as you need|We have enough rice.
+notice|see or become aware of|Did you notice my haircut?
+generous|happy to give|She is generous.
+prepare|get ready|Prepare for school.
+narrow|not wide|A narrow street.
+decide|make up your mind|Decide what to eat.
+confused|not able to understand|I am confused.
+save|keep for later|Save your money.
+fragile|easy to break|The glass is fragile.
+succeed|do what you wanted to do|Work hard to succeed.
+strange|not normal|A strange sound.
+support|help and stand by|My family will support me.
+patient|able to wait calmly|Be patient.
+discover|find for the first time|They discover a cave.
+safe|not in danger|You are safe here.
+suggest|share an idea|I suggest we walk.
+famous|known by many people|A famous singer.
+reduce|make less|Reduce your screen time.
+lazy|not wanting to work|A lazy afternoon.
+allow|let someone do something|Phones are not allowed.
+sharp|able to cut easily|A sharp knife.
+remind|help someone remember|Remind me later.
+eager|wanting very much|He is eager to play.
+damage|harm something|Water can damage phones.
+simple|easy|A simple question.
+achieve|reach a goal|You can achieve it.
+grateful|thankful|I am grateful for your help.
+refuse|say no|I refuse to lie.
+crowded|full of people|A crowded bus.
+compare|see how things are alike or different|Compare the two prices.
+clever|quick to learn and think|A clever girl.
+attend|go to an event|I will attend class.
+weak|not strong|I feel weak today.
+accept|say yes to something|Accept the gift.
+hurry|move fast|Hurry, we are late.
+wise|able to make good choices|A wise old man.
+create|make something new|Create a drawing.
+silent|with no sound|The night was silent.
+trust|believe someone is honest|I trust you.
+exhausted|very tired|I am exhausted.
+warn|tell about a danger|Signs warn drivers.
+cheap|low in price|Cheap shoes.
+admit|say something is true|I admit my mistake.
+ordinary|normal, not special|An ordinary day.
+continue|keep going|Continue reading.
+rude|not polite|Do not be rude.
+expect|think something will happen|I expect rain.
+whisper|speak very softly|Whisper in the library.
+obvious|very easy to see|The answer is obvious.
+return|come or give back|Return the book.
+thirsty|needing a drink|I am thirsty.
+encourage|give hope or courage|Teachers encourage us.
+distant|far away|A distant star.
+apologize|say sorry|You should apologize.
+fresh|new, not old|Fresh bread.
+manage|be able to do something hard|I can manage it.
+anxious|very worried|She is anxious.
+observe|watch carefully|Observe the birds.
+steady|not shaking or changing|Keep your hand steady.
+require|need|Plants require water.
+joyful|very happy|A joyful song.
+prevent|stop something before it happens|Soap helps prevent sickness.
+common|seen often|A common name.
+wander|walk with no plan|We wander in the park.
+loyal|always staying true|A loyal friend.
+describe|say what something is like|Describe your house.
+ashamed|feeling bad about what you did|He felt ashamed.
+gather|come or bring together|People gather outside.
+severe|very bad|A severe storm.
+recover|get well again|Rest to recover.
+modest|not boasting|He is modest.
+exchange|give one thing for another|Exchange money.
+timid|shy and easily scared|A timid puppy.
+attempt|try|Attempt the puzzle.
+vivid|very clear and bright|A vivid dream.
+rescue|save from danger|Firemen rescue people.`.split('\n').map(x => x.split('|'));
+async function dailyWords(env, lang, day) {
+  const n = WORD_LANGS.indexOf(lang), now = Math.floor(Date.now() / 864e5);
+  if (n < 0 || !Number.isInteger(day) || Math.abs(day - now) > 1) return null;
+  const sets = Math.floor(WORDS.length / 10), start = ((day + n * 3) % sets) * 10;
+  const list = WORDS.slice(start, start + 10).map(([english, meaning, example]) => ({ english, meaning, example }));
+  if (lang === 'en') return { words: list.map(w => ({ ...w, word: w.english })) };
+  const key = `words:${lang}:${day}`, saved = await env.DATA?.get(key, 'json').catch(() => null);
+  if (saved) return saved;
+  const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(lang);
+  const messages = [{ role: 'system', content: `You teach ${name}. For each numbered English word, give the most common everyday ${name} word with exactly the meaning shown, in its dictionary form and native script. Reply with only a JSON array of 10 objects: {"w": the ${name} word, "say": how to say it in simple Latin letters}.` },
+    { role: 'user', content: list.map((w, i) => `${i + 1}. ${w.english} (${w.meaning}; as in "${w.example}")`).join('\n') }];
+  for (const model of ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.3-70b-instruct-fp8-fast']) {
+    try {
+      const r = await env.AI.run(model, { messages, max_tokens: 1500, temperature: 0.1, chat_template_kwargs: { enable_thinking: false } });
+      const raw = r.choices?.[0]?.message?.content || r.response || '';
+      const got = Array.isArray(raw) ? raw : JSON.parse(String(raw).match(/\[[\s\S]*\]/)[0]);
+      if (got.length !== 10 || !got.every(g => typeof g.w === 'string' && g.w.trim())) throw new Error('bad list');
+      const body = { words: list.map((w, i) => ({ ...w, word: got[i].w.slice(0, 60), say: String(got[i].say || '').slice(0, 80) })) };
+      await env.DATA?.put(key, JSON.stringify(body), { expirationTtl: 259200 }).catch(() => {});
+      return body;
+    } catch (e) { console.error('words', e.message); }
+  }
+  return {};
+}
+
 // Short link revealer: follows redirects and reads only where each one points
 async function unshort(typed) {
   const check = text => {
@@ -509,6 +646,7 @@ export default {
       if (path === '/api/player') return json(await player(env, url.searchParams.get('site'), (url.searchParams.get('name') || '').trim()));
       if (path === '/api/movies') return json(await movies(env, url.searchParams.get('range')));
       if (path === '/api/unshort') return json(await unshort((url.searchParams.get('url') || '').trim().slice(0, 500)));
+      if (path === '/api/words') { const w = await dailyWords(env, url.searchParams.get('lang'), Number(url.searchParams.get('day'))); return w ? json(w) : new Response('Bad request', { status: 400 }); }
       if (path === '/api/free') return json(await freebies(env, cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);
