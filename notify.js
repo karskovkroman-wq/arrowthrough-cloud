@@ -35,6 +35,9 @@ const ABOUT=[
 '↪️ Use Short link revealer to see where a short link goes before opening it',
 '🗜️ Open Low Quality Image in Art & photos to compress pictures or make them look low quality',
 '📖 Learn 10 new words a day on Today in English or another language, with easy English meanings and a Listen button',
+'✏️ Find Angle Ref, photos of head and pose angles for drawing, in Art & photos',
+'🔑 Check if a password is in a known leak with Password leak check',
+'🗓️ See when a website was registered with Website age check',
 '🎁 See free games on Epic with countdowns in your own time, plus free and sale games on Steam',
 '⏳ Count down to the next Steam sales',
 '✅ Check if an app or website is having problems',
@@ -54,7 +57,9 @@ const ABOUT=[
 '⭐ Star your favourite links',
 '🔊 Short intro sound when you open the site (you can skip it or turn it off)',
 '🛡️ Look up public Overwatch stats by BattleTag in Player lookup',
-'🔗 Check which links stopped working',
+'🔗 Check all your links for broken ones, try unclear ones again and copy the broken list',
+'🕹️ Follow popular paid games that are free now with the Free game tracker',
+'📚 See what people are reading most on Wikipedia',
 '📜 See what happened on this day in history',
 '🔔 Get arrow reminders for free games and your special days'];
 const about=dialog();

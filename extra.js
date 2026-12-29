@@ -754,9 +754,10 @@ async function drawPhoto(file,max){
   const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');
   c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c;
 }
-function savePhoto(c,name,to){
+function savePhoto(c,name,to,cancel){
   c.toBlob(b=>{const view=el('img','','',to);view.src=URL.createObjectURL(b);view.alt='Your photo';view.style.cssText='width:100%;margin-top:8px';
-    const a=el('a','chip','⬇ Save photo',to);a.href=view.src;a.download=name;a.style.cssText='display:inline-block;margin-top:8px'},'image/jpeg',.92);
+    const a=el('a','chip','⬇ Save photo',to);a.href=view.src;a.download=name;a.style.cssText='display:inline-block;margin-top:8px';
+    const x=el('button','chip','✕ Cancel',to);x.style.margin='8px 0 0 8px';x.onclick=()=>{URL.revokeObjectURL(view.src);cancel()}},'image/jpeg',.92);
 }
 // Reads phone, date and location from a JPEG's hidden data
 async function hiddenInfo(file){
@@ -792,7 +793,7 @@ pickPhoto(cleaner,'Choose a photo',false,async f=>{
     if(!info)el('p','note','I can only list details from JPG photos. The clean copy still has them removed.',cleanOut);
     else if(!found.length)el('p','note','No phone, date or location found.',cleanOut);
     else for(const [k,val] of found)el('p','note',k+': '+val,cleanOut);
-    el('p','note','Clean copy without hidden details:',cleanOut);savePhoto(c,'clean-photo.jpg',cleanOut);
+    el('p','note','Clean copy without hidden details:',cleanOut);savePhoto(c,'clean-photo.jpg',cleanOut,()=>{cleanAsk++;cleanOut.textContent=''});
   }catch(e){cleanOut.textContent='Couldn’t open this photo.'}
 });
 const cleanOut=el('div','','',cleaner);
@@ -824,7 +825,7 @@ async function develop(){
     }
     x.putImageData(data,0,0);
     if(style==='90s film'||style==='Old digicam'){const t=new Date(),s=Math.round(w/28);x.font='bold '+s+'px monospace';x.textAlign='right';x.fillStyle='#ff9d2e';x.fillText("'"+String(t.getFullYear()).slice(2)+' '+(t.getMonth()+1)+' '+t.getDate(),w-s,h-s)}
-    retroOut.textContent='';savePhoto(c,'retro-photo.jpg',retroOut);
+    retroOut.textContent='';savePhoto(c,'retro-photo.jpg',retroOut,()=>{retroAsk++;retroFile=null;retroOut.textContent=''});
   }catch(e){retroOut.textContent='Couldn’t open this photo.'}
 }
 
@@ -842,6 +843,48 @@ button('Show where it goes',short,async()=>{
   }catch(e){shortOut.textContent='Couldn’t check this link.'}
 });
 const shortOut=el('div','','',short);
+
+const leak=tool('🔑 Password leak check');
+el('p','','See if a password is in a known data leak. Your password never leaves your phone.',leak);
+const pass=el('input','chip w','',leak);pass.type='password';pass.autocomplete='off';pass.placeholder='Type a password';pass.setAttribute('aria-label','Password to check');
+let leakAsk=0;pass.oninput=()=>{leakAsk++;leakOut.textContent=''};
+button('Check password',leak,async()=>{
+  const n=++leakAsk;if(!pass.value)return;leakOut.textContent='Checking…';
+  try{
+    const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(pass.value)))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+    // only the first 5 letters of the code are sent; the matching is done here
+    const r=await fetch('https://api.pwnedpasswords.com/range/'+hash.slice(0,5));if(!r.ok)throw 0;
+    const hit=(await r.text()).split('\n').find(x=>x.startsWith(hash.slice(5)+':')),times=hit?Number(hit.split(':')[1]):0;
+    if(n!==leakAsk)return;
+    leakOut.textContent='';
+    el('p','note',times?'⚠️ Found '+times.toLocaleString()+' times in leaks. Do not use this password. Change it everywhere you used it.':'✅ Not found in the known leaks. That does not prove it is strong or safe.',leakOut);
+  }catch(e){if(n===leakAsk)leakOut.textContent='Couldn’t check now. Try again later.'}
+});
+const leakOut=el('div','','',leak);
+
+const age=tool('🗓️ Website age check');
+el('p','','See when a website’s address was registered. A very new one can be a warning sign.',age);
+const site=el('input','chip w','',age);site.type='url';site.placeholder='example.com';site.setAttribute('aria-label','Website');
+let ageAsk=0;
+button('Check website',age,async()=>{
+  const n=++ageAsk;let host='';
+  try{const t=site.value.trim();host=new URL(t.includes('://')?t:'https://'+t).hostname.replace(/\.$/,'')}catch(e){}
+  if(!/\.[a-z][a-z0-9-]+$/i.test(host)){ageOut.textContent='Type a website, like example.com';return}
+  ageOut.textContent='Checking…';
+  try{
+    let parts=host.split('.'),data=null,name='';
+    // drop front parts like "www" until the registry knows the name
+    while(parts.length>1&&!data){name=parts.join('.');const r=await fetch('https://rdap.org/domain/'+name);if(r.ok)data=await r.json();else if(r.status!==404&&r.status!==400)throw 0;parts.shift()}
+    if(n!==ageAsk)return;
+    const made=data?.events?.find(e=>e.eventAction==='registration')?.eventDate;
+    ageOut.textContent='';
+    if(!made){el('p','note','No registration date found. Some website endings do not share it, so this does not mean the site is fake.',ageOut);return}
+    const days=Math.floor((Date.now()-new Date(made))/864e5),years=Math.floor(days/365.25);
+    el('p','note',name+' was registered on '+new Date(made).toLocaleDateString('en',{dateStyle:'long',timeZone:'UTC'})+' ('+(years?years+(years>1?' years':' year'):days+' days')+' ago).',ageOut);
+    el('p','note',days<180?'⚠️ Very new. Be careful with passwords and money.':'An old address can still be unsafe.',ageOut);
+  }catch(e){if(n===ageAsk)ageOut.textContent='Couldn’t check this website now.'}
+});
+const ageOut=el('div','','',age);
 
 // QR
 const qr=tool('QR codes: scan or make');
@@ -998,14 +1041,17 @@ const card=el('div','box note','',page),go=el('button','chip w','Check all my li
 go.onclick=async()=>{
   const links=Object.values(GROUPS).flat().map(x=>[x[0],x[1]]).filter(x=>/^https?:/.test(x[1])),found={broken:[],unsure:[],ok:[]};
   go.disabled=true;out.textContent='';let next=0,done=0;
-  const one=async()=>{while(next<links.length){const [name,url]=links[next++];let s='unsure';
-    try{const r=await fetch('/api/check?url='+encodeURIComponent(url));if(r.ok)s=(await r.json()).state}catch(e){}
-    (found[s]||found.unsure).push([name,url]);state.textContent='Checking '+(++done)+' of '+links.length+'…'}};
+  const one=async()=>{while(next<links.length){const [name,url]=links[next++];let s='unsure',code='';
+    // a link that isn't clearly working gets a second try
+    for(let t=0;t<2&&s!=='ok'&&s!=='broken';t++)try{const r=await fetch('/api/check?url='+encodeURIComponent(url));if(r.ok){const j=await r.json();s=j.state;code=j.code||''}}catch(e){}
+    (found[s]||found.unsure).push([name,url,code]);state.textContent='Checking '+(++done)+' of '+links.length+'…'}};
   await Promise.all([one(),one(),one(),one()]);
   state.textContent=`❌ ${found.broken.length} broken · ⚠️ ${found.unsure.length} couldn’t tell · ✅ ${found.ok.length} working`;
   for(const [key,title] of [['broken','❌ Broken'],['unsure','⚠️ Couldn’t tell (often still works, tap to try)'],['ok','✅ Working']]){
     if(!found[key].length)continue;const d=el('details','','',out);d.open=key==='broken';el('summary','',title+' ('+found[key].length+')',d);
-    found[key].forEach(([name,url])=>{const a=el('a','chip w',name+' ↗',d);a.href=url;a.target='_blank';a.rel='noopener';a.style.cssText='display:block;margin-top:6px'})}
+    found[key].forEach(([name,url,code])=>{const a=el('a','chip w',name+(key!=='ok'&&code?' (error '+code+')':'')+' ↗',d);a.href=url;a.target='_blank';a.rel='noopener';a.style.cssText='display:block;margin-top:6px'})}
+  el('p','note','Checked '+new Date().toLocaleString()+'. New links on the Links tab are checked too.',out);
+  if(found.broken.length){const copy=el('button','chip w','Copy broken links',out);copy.onclick=()=>navigator.clipboard.writeText(found.broken.map(x=>x[0]+' '+x[1]).join('\n')).then(()=>copy.textContent='Copied',()=>copy.textContent='Couldn’t copy')}
   go.disabled=false;
 };
 })();
