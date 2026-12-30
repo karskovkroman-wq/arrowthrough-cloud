@@ -38,6 +38,7 @@ const ABOUT=[
 '✏️ Find Angle Ref, photos of head and pose angles for drawing, in Art & photos',
 '🔑 Check if a password is in a known leak with Password leak check',
 '🗓️ See when a website was registered with Website age check',
+'💎 Play Arrow Escapers in the Gem tab and try to reach the top 10 leaderboard',
 '🎁 See free games on Epic with countdowns in your own time, plus free and sale games on Steam',
 '⏳ Count down to the next Steam sales',
 '✅ Check if an app or website is having problems',

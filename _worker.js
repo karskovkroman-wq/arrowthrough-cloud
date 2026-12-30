@@ -579,6 +579,23 @@ async function sameKey(a, b) {
 }
 const device = ua => (/iPad|Tablet/i.test(ua) ? 'Tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'Phone' : 'Computer') + ' · ' +
   (ua.match(/iPhone|iPad|Android|Windows|Mac OS|Linux/)?.[0] || 'Unknown') + ' · ' + (ua.match(/FBAN|FBAV|Instagram|Edg|Firefox|CriOS|Chrome|Safari/)?.[0] || 'Other');
+// Game leaderboard: one best score per name, only the top 10 are kept
+async function scores(req, env) {
+  let top = (await env.DATA.get('scores', 'json')) || [];
+  if (req.method === 'POST') {
+    const b = await req.json().catch(() => ({}));
+    const name = String(b.name || '').replace(/[\x00-\x1f<>]/g, '').trim().slice(0, 12), score = Math.floor(Number(b.score));
+    const old = top.find(r => r.name.toLowerCase() === name.toLowerCase());
+    if (name && score > 0 && score < 100000 && !(old && old.score >= score)) {
+      const next = [...top.filter(r => r !== old), { name, score }].sort((a, c) => c.score - a.score).slice(0, 10);
+      // only write when the top 10 really changed, to stay inside the free daily writes
+      if (next.some(r => r.name === name && r.score === score)) await env.DATA.put('scores', JSON.stringify(next));
+      top = next;
+    }
+  }
+  return json({ scores: top });
+}
+
 const json = (d, status) => Response.json(d, { status, headers: { 'Cache-Control': 'no-store' } });
 
 // Broken link check. Only addresses that are on the site's own page can be checked
@@ -647,6 +664,7 @@ export default {
       if (path === '/api/movies') return json(await movies(env, url.searchParams.get('range')));
       if (path === '/api/unshort') return json(await unshort((url.searchParams.get('url') || '').trim().slice(0, 500)));
       if (path === '/api/words') { const w = await dailyWords(env, url.searchParams.get('lang'), Number(url.searchParams.get('day'))); return w ? json(w) : new Response('Bad request', { status: 400 }); }
+      if (path === '/api/scores') return await scores(req, env);
       if (path === '/api/free') return json(await freebies(env, cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);
