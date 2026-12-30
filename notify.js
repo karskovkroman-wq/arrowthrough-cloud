@@ -40,6 +40,7 @@ const ABOUT=[
 '🗓️ See when a website was registered with Website age check',
 '💎 Play Arrow Escapers in the Gem tab and try to reach the top 10 leaderboard',
 '📴 After one visit with internet, open the site and play Arrow Escapers offline',
+'🛒 Swipe through Epic Games sales and coming offers under the Steam lists on Today',
 '🎁 See free games on Epic with countdowns in your own time, plus free and sale games on Steam',
 '⏳ Count down to the next Steam sales',
 '✅ Check if an app or website is having problems',

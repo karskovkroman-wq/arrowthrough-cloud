@@ -219,7 +219,7 @@ const show=n=>{at=Math.max(0,Math.min(6,n));gem.classList.toggle('on',at===6);
   [...nav.children].forEach((b,i)=>{b.setAttribute('aria-current',i===at);if(i===at)nav.scrollTo({left:b.offsetLeft-innerWidth/2+b.offsetWidth/2})});if((at===1||at===2)&&Date.now()-loaded>3e5)load()};
 names.forEach((t,i)=>{const b=el('button','chip',t,nav);b.onclick=()=>show(i)});show(0);
 let sx,sy;
-addEventListener('touchstart',e=>{sx=e.target.closest('input,select,textarea,dialog,nav')?null:e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+addEventListener('touchstart',e=>{sx=e.target.closest('input,select,textarea,dialog,nav,.swipe')?null:e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
 addEventListener('touchend',e=>{if(sx==null)return;const x=e.changedTouches[0].clientX-sx,y=e.changedTouches[0].clientY-sy;
   if(Math.abs(x)>60&&Math.abs(x)>2*Math.abs(y))show(at+(x<0?1:-1))},{passive:true});
 function card(to,title,lines,image,link){
@@ -261,9 +261,9 @@ async function load(){if(busy)return;busy=true;
 setInterval(tick,1000);
 })();
 </script>
-<script src="/extra.js?v=20261229g"></script>
+<script src="/extra.js?v=20261229l"></script>
 <script src="/near.js"></script>
 <script src="/country.js?v=20261228"></script>
-<script src="/notify.js?v=20261229j"></script>
+<script src="/notify.js?v=20261229k"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));</script>
 </body></html>

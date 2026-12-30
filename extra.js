@@ -158,6 +158,45 @@ async function wikiList(to){
 
 // 10 words a day to learn a language, explained in English. The day follows the phone's own clock and time zone
 const WORD_LANGS='en ar bn zh ceb cs nl fil fr de el he hi hu id it ja ko ms fa pl pt ro ru es sw sv ta th tr uk ur vi'.split(' ');
+// Epic Games sales: swipe sideways, three games a page
+let epicData=null;
+function epicList(to){
+  const box=fold('🛒 Epic Games: sales',to);box.textContent='';
+  const end=Date.parse('2027-01-07T16:00:00Z'),left=end-Date.now();
+  el('p','note',left>0?'Epic Holiday Sale ends in '+(left>864e5?Math.floor(left/864e5)+' days ':'')+Math.floor(left%864e5/36e5)+' hours ('+new Date(end).toLocaleString()+').':'Next big sale: no date announced yet. They usually come around March, May, July and November.',box);
+  const out=el('div','','',box);el('p','chip','Loading…',out);
+  const strip=items=>{
+    const row=el('div','swipe','',out);row.style.cssText='display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:6px';
+    for(let i=0;i<items.length;i+=3){
+      const page=el('div','','',row);page.style.cssText='flex:0 0 '+(items.length>3?'88%':'100%')+';min-width:0;scroll-snap-align:start';
+      for(const g of items.slice(i,i+3)){
+        const a=el('a','box card','',page);a.href=g.link;a.target='_blank';a.rel='noopener';a.style.cssText='margin-top:8px;height:112px;overflow:hidden';
+        if(g.image){const p=el('img','','',a);p.alt='';p.loading='lazy';p.style.cssText='width:64px;height:86px;object-fit:cover;flex:none';p.onerror=()=>p.remove();p.src=g.image}
+        const t=el('div','','',a);t.style.minWidth='0';
+        el('div','',g.title,t).style.cssText='white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600';
+        const line=el('div','','',t);el('span','',g.off,line).style.cssText='background:#2bb8f5;color:#000;border-radius:10px;padding:1px 8px;font-size:13px;margin-right:6px';
+        if(g.was)el('s','',g.was,line);
+        el('div','',g.now,t);
+      }
+    }
+  };
+  (async()=>{
+    try{if(!epicData||Date.now()-epicData.got>9e5){const r=await fetch('/api/epic');if(!r.ok)throw 0;const j=await r.json();if(!j.games.length&&!j.next.length)throw 0;epicData={...j,got:Date.now()}}}catch(e){}
+    out.textContent='';
+    if(!epicData){el('p','chip','Couldn’t load Epic sales right now',out);return}
+    if(epicData.games.length){
+      const cur=epicData.games[0].currency||'USD',money=v=>new Intl.NumberFormat(undefined,{style:'currency',currency:cur}).format(+v);
+      el('p','note','On sale now. Swipe left or right. Prices in '+cur+(cur==='USD'?'; your Epic price may differ.':'. Check the price on Epic before you buy.'),out);
+      strip(epicData.games.map(g=>({...g,off:'-'+g.off+'%',was:money(g.was),now:money(g.price)})));
+    }
+    el('p','note','Coming soon on Epic',out);
+    if(epicData.next.length)strip(epicData.next.map(g=>({...g,now:'Starts '+new Date(g.from).toLocaleDateString('en',{month:'short',day:'numeric'})})));
+    else el('p','chip','Nothing announced yet',out);
+    el('p','note','Updated '+new Date(epicData.at).toLocaleString()+' · Sale prices from '+(epicData.source||'CheapShark'),out);
+    outLink('Open the Epic Games Store ↗','https://store.epicgames.com/',out);
+  })();
+}
+
 function wordList(to){
   const box=fold('📖 10 words of the day',to);box.textContent='';
   el('p','note','Choose a language to learn. Meanings are in English.',box);
@@ -323,7 +362,7 @@ window.xToday=to=>{
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);thumb(group,name,c);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   }
-  freeList(to);dealsList(to);playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
+  freeList(to);dealsList(to);epicList(to);playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}

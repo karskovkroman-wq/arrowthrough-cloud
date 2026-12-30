@@ -450,6 +450,56 @@ async function unshort(typed) {
   }
 }
 
+// Epic sales: current prices from CheapShark (store 25 is Epic), coming offers from Epic's own promotions list
+// Epic prices in the visitor's own country, from IsThereAnyDeal. Needs the ITAD_KEY secret
+async function itadDeals(env, country) {
+  if (!env.ITAD_KEY) return null;
+  const read = path => fetch('https://api.isthereanydeal.com' + path, { headers: { 'ITAD-API-Key': env.ITAD_KEY, 'User-Agent': 'arrowthrough/1.0' }, signal: AbortSignal.timeout(8000) })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  try {
+    const shops = await read('/service/shops/v1?country=' + country).catch(() => []);
+    const epic = shops.find(s => /^epic/i.test(s.title))?.id || 16;
+    const data = await read(`/deals/v2?country=${country}&shops=${epic}&limit=30`);
+    const games = data.list.filter(g => g.deal?.cut > 0).slice(0, 18).map(g => ({
+      title: g.title, image: g.assets?.boxart || g.assets?.banner145 || g.assets?.banner300 || null,
+      off: g.deal.cut, was: g.deal.regular.amount, price: g.deal.price.amount, currency: g.deal.price.currency, link: g.deal.url }));
+    return games.length ? games : null;
+  } catch (e) {
+    console.error('itad', e.message);
+    return null;
+  }
+}
+
+async function epicSales(env, country) {
+  const cc = /^[A-Z]{2}$/.test(country || '') && country !== 'XX' ? country : 'US';
+  const key = 'epicsales:' + cc + (env.ITAD_KEY ? '' : ':usd');
+  const saved = await env.DATA?.get(key, 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < 108e5) return saved;
+  const read = url => fetch(url, { headers: { 'User-Agent': 'arrowthrough/1.0' }, signal: AbortSignal.timeout(8000) }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  const local = await itadDeals(env, cc);
+  const [deals, promo] = await Promise.all([
+    local ? null : read('https://www.cheapshark.com/api/1.0/deals?storeID=25&onSale=1&sortBy=DealRating&pageSize=40').catch(() => null),
+    read('https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=PH&allowCountries=PH').catch(() => null)]);
+  const seen = new Set();
+  const games = local || deals && deals.filter(d => +d.savings >= 1 && !seen.has(d.title) && seen.add(d.title)).slice(0, 18).map(d => ({
+    title: d.title, image: d.thumb, off: Math.round(+d.savings), was: d.normalPrice, price: d.salePrice, currency: 'USD',
+    link: 'https://www.cheapshark.com/redirect?dealID=' + d.dealID }));
+  const next = promo && promo.data.Catalog.searchStore.elements.flatMap(g => {
+    const o = g.promotions?.upcomingPromotionalOffers?.flatMap(p => p.promotionalOffers).find(o => Date.parse(o.startDate) > Date.now());
+    if (!o) return [];
+    const slug = g.catalogNs?.mappings?.[0]?.pageSlug || g.offerMappings?.[0]?.pageSlug || g.productSlug;
+    const pay = o.discountSetting.discountPercentage;
+    return [{ title: g.title, image: (g.keyImages.find(i => i.type === 'OfferImageTall') || g.keyImages[0])?.url,
+      off: pay === 0 ? 'Free' : '-' + (100 - pay) + '%', from: o.startDate,
+      link: slug ? 'https://store.epicgames.com/p/' + slug : 'https://store.epicgames.com/free-games' }];
+  });
+  // if one source fails, keep what it gave last time
+  const body = { at: Date.now(), games: games || saved?.games || [], next: next || saved?.next || [],
+    source: local ? 'IsThereAnyDeal' : games ? 'CheapShark' : saved?.source };
+  if (games || next) await env.DATA?.put(key, JSON.stringify(body)).catch(() => {});
+  return body;
+}
+
 // Player lookup: public info only, nothing is saved on the server
 async function ask(url, body) {
   const r = await fetch(url, { signal: AbortSignal.timeout(6000), method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
@@ -665,6 +715,7 @@ export default {
       if (path === '/api/unshort') return json(await unshort((url.searchParams.get('url') || '').trim().slice(0, 500)));
       if (path === '/api/words') { const w = await dailyWords(env, url.searchParams.get('lang'), Number(url.searchParams.get('day'))); return w ? json(w) : new Response('Bad request', { status: 400 }); }
       if (path === '/api/scores') return await scores(req, env);
+      if (path === '/api/epic') return json(await epicSales(env, req.cf?.country));
       if (path === '/api/free') return json(await freebies(env, cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);

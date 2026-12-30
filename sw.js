@@ -1,6 +1,6 @@
 // Keeps a copy of the site so it opens without internet. Online, the newest version is always used first
 const C = 'arrow-v1';
-const SAVE_API = /^\/api\/(feed|free|deals|jobs|tracker|movies|words)$/;
+const SAVE_API = /^\/api\/(feed|free|epic|deals|jobs|tracker|movies|words)$/;
 async function keep(cache, req, res) {
   if (!res.ok) return;
   // a redirected answer can't be shown again as a page, so store a plain copy
