@@ -39,6 +39,7 @@ const ABOUT=[
 '🔑 Check if a password is in a known leak with Password leak check',
 '🗓️ See when a website was registered with Website age check',
 '💎 Play Arrow Escapers in the Gem tab and try to reach the top 10 leaderboard',
+'📴 After one visit with internet, open the site and play Arrow Escapers offline',
 '🎁 See free games on Epic with countdowns in your own time, plus free and sale games on Steam',
 '⏳ Count down to the next Steam sales',
 '✅ Check if an app or website is having problems',

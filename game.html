@@ -30,10 +30,12 @@ const me=()=>load('escapersName','');
 function board(){
   $('list').textContent='';
   for(const r of rows){const li=document.createElement('li');li.textContent=r.name+' · '+r.score;$('list').append(li)}
-  $('scope').textContent=(rows.length?'':'No scores yet. ')+(shared?'Top 10 from everyone':'Best scores on this phone only')+(me()?'':'. Save your name to join.');
+  $('scope').textContent=(rows.length?'':'No scores yet. ')+(shared?'Top 10 from everyone':'Best scores on this phone only')+(me()?'. Your name is locked on this phone.':'. Save your name to join.');
+  $('who').readOnly=!!me();$('saveName').hidden=!!me();if(me())$('who').value=me();
 }
 async function sync(score){
   const name=me()||'You';
+  if(!score&&me())score=load('escapersBest',0);
   if(score){const mine=load('escapersScores',[]),old=mine.find(r=>r.name===name);if(!old)mine.push({name,score});else if(score>old.score)old.score=score;mine.sort((a,b)=>b.score-a.score);keep('escapersScores',mine.slice(0,10))}
   try{
     const r=await fetch('/api/scores',score&&me()?{method:'POST',body:JSON.stringify({name:me(),score})}:undefined);if(!r.ok)throw 0;
@@ -41,10 +43,15 @@ async function sync(score){
   }catch(e){rows=load('escapersScores',[]);shared=false}
   board();
 }
+addEventListener('online',()=>sync());
 $('lbBtn').firstChild.src=S.board;$('desc').src=S.desc;$('who').value=me();
+$('who').oninput=()=>{$('saveName').textContent='Save name';delete $('saveName').dataset.n};
 $('lbBtn').onclick=()=>{$('lb').hidden=!$('lb').hidden;if(!$('lb').hidden)sync()};
 $('saveName').onclick=()=>{
+  if(me())return;
   const n=$('who').value.trim().slice(0,12);if(!n)return $('who').focus();
+  // second tap confirms, because the name can never be changed
+  if($('saveName').dataset.n!==n){$('saveName').dataset.n=n;$('saveName').textContent='Tap again to lock';return}
   // scores made before choosing a name move to that name
   const mine=load('escapersScores',[]),you=mine.find(r=>r.name===(me()||'You'));keep('escapersName',n);
   if(you)you.name=n;keep('escapersScores',mine);$('who').blur();sync(load('escapersBest',0));
