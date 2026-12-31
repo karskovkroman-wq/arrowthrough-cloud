@@ -80,18 +80,64 @@ window.xNews=to=>{
 const fold=(title,to)=>{const d=el('details','fold','',to);d.open=true;el('summary','',title,d);return el('div','','Loading…',d)};
 const outLink=(text,href,to)=>{const a=el('a','chip',text,to);a.href=href;a.target='_blank';a.rel='noopener';a.style.cssText='display:inline-block;margin-top:8px';return a};
 let dealData,wikiData;
+// Cards that swipe sideways, three to a page. wide = a landscape picture
+function gameStrip(to,items){
+  const row=el('div','swipe','',to);row.style.cssText='display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:6px';
+  for(let i=0;i<items.length;i+=3){
+    const page=el('div','','',row);page.style.cssText='flex:0 0 '+(items.length>3?'88%':'100%')+';min-width:0;scroll-snap-align:start';
+    for(const g of items.slice(i,i+3)){
+      const a=el('a','box card','',page);a.href=g.link;a.target='_blank';a.rel='noopener';a.style.cssText='margin-top:8px;height:112px;overflow:hidden;align-items:center';
+      if(g.image){const p=el('img','','',a);p.alt='';p.loading='lazy';p.style.cssText=(g.wide?'width:104px;height:49px':'width:64px;height:86px')+';object-fit:cover;flex:none';p.onerror=()=>g.backup&&p.src!==g.backup?p.src=g.backup:p.remove();p.src=g.image}
+      const t=el('div','','',a);t.style.minWidth='0';
+      el('div','',g.title,t).style.cssText='white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600';
+      const line=el('div','','',t);if(g.off)el('span','',g.off,line).style.cssText='background:#2bb8f5;color:#000;border-radius:10px;padding:1px 8px;font-size:13px;margin-right:6px';
+      if(g.was)el('s','',g.was,line);
+      el('div','',g.now,t);
+    }
+  }
+}
+const steamCard=g=>({title:g.name,wide:true,image:'https://cdn.cloudflare.steamstatic.com/steam/apps/'+g.id+'/header.jpg',backup:g.image||g.small,link:'https://store.steampowered.com/app/'+g.id});
+const usd=v=>'$'+(+v).toFixed(2);
+const epicCard=d=>({title:d.title,wide:true,image:d.thumb,off:+d.savings>=1?'-'+Math.round(+d.savings)+'%':'',was:+d.savings>=1?usd(d.normalPrice):'',
+  now:d.releaseDate*1000>Date.now()?'Coming '+new Date(d.releaseDate*1000).toLocaleDateString('en',{dateStyle:'medium'}):usd(d.salePrice),link:'https://www.cheapshark.com/redirect?dealID='+d.dealID});
+
+// One search for Steam and Epic, on sale or not
+function gameSearch(to){
+  const box=fold('🔍 Search Steam and Epic games',to);box.textContent='';
+  const input=el('input','chip w','',box);input.type='search';input.placeholder='Game name';input.setAttribute('aria-label','Game name');
+  let ask=0;const out=el('div','','');
+  const go=async()=>{
+    const q=input.value.trim(),n=++ask;if(q.length<2){out.textContent='Type at least 2 letters';return}
+    out.textContent='Searching…';
+    const json=u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>null);
+    const [steam,epic]=await Promise.all([json('/api/gamesearch?q='+encodeURIComponent(q)),json('https://www.cheapshark.com/api/1.0/deals?storeID=25&pageSize=30&title='+encodeURIComponent(q))]);
+    if(n!==ask)return;out.textContent='';
+    el('p','note','Steam',out);
+    if(!steam?.games)el('p','chip','Couldn’t search Steam now',out);
+    else if(!steam.games.length)el('p','chip','No Steam game found',out);
+    else gameStrip(out,steam.games.map(g=>{const c=g.currency,m=v=>new Intl.NumberFormat(undefined,{style:'currency',currency:c}).format(v/100),off=c&&g.was>g.price;
+      return {...steamCard(g),off:off?'-'+Math.round((1-g.price/g.was)*100)+'%':'',was:off?m(g.was):'',now:c?m(g.price):'Free or no price yet'}}));
+    outLink('More on Steam ↗','https://store.steampowered.com/search/?term='+encodeURIComponent(q),out);
+    el('p','note','Epic Games (US dollars)',out);
+    const seen=new Set();
+    if(!epic)el('p','chip','Couldn’t search Epic now',out);
+    else if(!epic.length)el('p','chip','Not in this price list. Try the Epic store button.',out);
+    else gameStrip(out,epic.filter(d=>!seen.has(d.title)&&seen.add(d.title)).map(epicCard));
+    outLink('More on Epic ↗','https://store.epicgames.com/browse?q='+encodeURIComponent(q),out);
+  };
+  button('Search',box,go);input.onkeydown=e=>{if(e.key==='Enter')go()};box.append(out);
+}
+
 async function dealsList(to){
   const box=fold('Steam: popular games on sale',to);
   try{if(!dealData||Date.now()-dealData.got>9e5){const r=await fetch('/api/deals');if(!r.ok)throw 0;const d=await r.json();if(!d.games.length)throw 0;dealData={...d,got:Date.now()}}
   }catch(e){}
   box.textContent='';
   if(!dealData)el('p','chip','Couldn’t load the sales right now',box);
-  else{dealData.games.forEach(g=>{const a=el('a','box card','',box);a.style.marginTop='8px';a.href='https://store.steampowered.com/app/'+g.id;a.target='_blank';a.rel='noopener';
-      // tries the big picture, then Steam's usual address, then the small one from the sale list
-      const p=el('img','','',a),tries=[g.image,'https://cdn.cloudflare.steamstatic.com/steam/apps/'+g.id+'/header.jpg',g.small].filter(Boolean);
-      p.alt='';p.loading='lazy';p.style.cssText='width:110px;height:52px;object-fit:cover;align-self:center';
-      p.onerror=()=>tries.length?p.src=tries.shift():p.remove();p.src=tries.shift();
-      const t=el('div','',g.name,a);el('small','','-'+g.off+'% · '+g.now,t);el('small','','Was '+g.was,t)});
+  else{
+    el('p','note','Top selling games on sale. Swipe left or right.',box);
+    gameStrip(box,dealData.games.map(g=>({...steamCard(g),off:'-'+g.off+'%',was:g.was,now:g.now})));
+    if(dealData.soon?.length){el('p','note','Popular games coming soon on Steam',box);gameStrip(box,dealData.soon.map(g=>({...steamCard(g),now:'Coming soon'})))}
     el('p','note','Checked '+new Date(dealData.at).toLocaleString(),box)}
   outLink('See all Steam sales ↗','https://store.steampowered.com/search/?specials=1&filter=topsellers',box);
 }
@@ -165,21 +211,7 @@ function epicList(to){
   const end=Date.parse('2027-01-07T16:00:00Z'),left=end-Date.now();
   el('p','note',left>0?'Epic Holiday Sale ends in '+(left>864e5?Math.floor(left/864e5)+' days ':'')+Math.floor(left%864e5/36e5)+' hours ('+new Date(end).toLocaleString()+').':'Next big sale: no date announced yet. They usually come around March, May, July and November.',box);
   const out=el('div','','',box);el('p','chip','Loading…',out);
-  const strip=items=>{
-    const row=el('div','swipe','',out);row.style.cssText='display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:6px';
-    for(let i=0;i<items.length;i+=3){
-      const page=el('div','','',row);page.style.cssText='flex:0 0 '+(items.length>3?'88%':'100%')+';min-width:0;scroll-snap-align:start';
-      for(const g of items.slice(i,i+3)){
-        const a=el('a','box card','',page);a.href=g.link;a.target='_blank';a.rel='noopener';a.style.cssText='margin-top:8px;height:112px;overflow:hidden';
-        if(g.image){const p=el('img','','',a);p.alt='';p.loading='lazy';p.style.cssText='width:64px;height:86px;object-fit:cover;flex:none';p.onerror=()=>p.remove();p.src=g.image}
-        const t=el('div','','',a);t.style.minWidth='0';
-        el('div','',g.title,t).style.cssText='white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600';
-        const line=el('div','','',t);el('span','',g.off,line).style.cssText='background:#2bb8f5;color:#000;border-radius:10px;padding:1px 8px;font-size:13px;margin-right:6px';
-        if(g.was)el('s','',g.was,line);
-        el('div','',g.now,t);
-      }
-    }
-  };
+  const strip=items=>gameStrip(out,items);
   (async()=>{
     let why='';
     if(!epicData||Date.now()-epicData.got>9e5){
@@ -188,11 +220,11 @@ function epicList(to){
       if(!j.games.length){
         // US dollar prices come straight from CheapShark to this phone; the last good list is kept for bad days
         try{
-          const r=await fetch('https://www.cheapshark.com/api/1.0/deals?storeID=25&onSale=1&sortBy=DealRating&pageSize=40');if(!r.ok)throw new Error('error '+r.status);
+          const r=await fetch('https://www.cheapshark.com/api/1.0/deals?storeID=25&onSale=1&metacritic=75&sortBy=Reviews&pageSize=40');if(!r.ok)throw new Error('error '+r.status);
           const seen=new Set();
           j.games=(await r.json()).filter(d=>+d.savings>=1&&!seen.has(d.title)&&seen.add(d.title)).slice(0,18).map(d=>({title:d.title,image:d.thumb,off:Math.round(+d.savings),was:d.normalPrice,price:d.salePrice,currency:'USD',link:'https://www.cheapshark.com/redirect?dealID='+d.dealID}));
-          j.source='CheapShark';if(j.games.length)set('epicSale',{at:Date.now(),games:j.games});
-        }catch(e){why=e.message;const old=get('epicSale');if(old&&Date.now()-old.at<864e5){j.games=old.games;j.source='CheapShark';j.at=old.at}}
+          j.source='CheapShark';if(j.games.length)set('epicSale2',{at:Date.now(),games:j.games});
+        }catch(e){why=e.message;const old=get('epicSale2');if(old&&Date.now()-old.at<864e5){j.games=old.games;j.source='CheapShark';j.at=old.at}}
       }
       if(j.games.length||j.next.length)epicData={...j,got:j.games.length?Date.now():0};
     }
@@ -202,7 +234,7 @@ function epicList(to){
     if(epicData.games.length){
       const cur=epicData.games[0].currency||'USD',money=v=>new Intl.NumberFormat(undefined,{style:'currency',currency:cur}).format(+v);
       el('p','note','On sale now. Swipe left or right. Prices in '+cur+(cur==='USD'?'; your Epic price may differ.':'. Check the price on Epic before you buy.'),out);
-      strip(epicData.games.map(g=>({...g,off:'-'+g.off+'%',was:money(g.was),now:money(g.price)})));
+      strip(epicData.games.map(g=>({...g,wide:epicData.source==='CheapShark',off:'-'+g.off+'%',was:money(g.was),now:money(g.price)})));
     }
     // coming free games are at the top of Today, so only coming discounts are listed here
     const soon=epicData.next.filter(g=>g.off!=='Free');
@@ -377,7 +409,7 @@ window.xToday=to=>{
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);thumb(group,name,c);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   }
-  freeList(to);dealsList(to);epicList(to);playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
+  freeList(to);gameSearch(to);dealsList(to);epicList(to);playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}

@@ -167,21 +167,37 @@ async function translate(req, env) {
 // Discounted games among Steam's top sellers, priced for the visitor's country. Saved for 30 minutes
 async function deals(env, cf) {
   const cc = /^[A-Z]{2}$/.test(cf.country || '') && cf.country !== 'XX' ? cf.country : 'US';
-  const saved = await env.DATA?.get('deals2:' + cc, 'json').catch(() => null);
+  const saved = await env.DATA?.get('deals3:' + cc, 'json').catch(() => null);
   if (saved && Date.now() - saved.at < 18e5) return saved;
   try {
     const found = await (await get(`https://store.steampowered.com/search/results/?specials=1&filter=topsellers&category1=998&json=1&count=50&l=english&cc=${cc}`)).json();
     const list = (found.items || []).map(g => ({ id: g.logo?.match(/\/apps\/(\d+)\//)?.[1], name: g.name, image: g.logo?.replace(/capsule_sm_120[^/?]*/, 'header'), small: g.logo })).filter(g => g.id);
     const prices = await (await get(`https://store.steampowered.com/api/appdetails?appids=${list.map(g => g.id).join(',')}&filters=price_overview&cc=${cc}`)).json();
     const games = list.map(g => { const p = prices[g.id]?.data?.price_overview;
-      return p?.discount_percent >= 30 && { ...g, off: p.discount_percent, was: p.initial_formatted, now: p.final_formatted }; }).filter(Boolean).slice(0, 12);
+      return p?.discount_percent >= 30 && { ...g, off: p.discount_percent, was: p.initial_formatted, now: p.final_formatted }; }).filter(Boolean).slice(0, 18);
     if (!games.length) throw new Error('No deals');
-    const body = { at: Date.now(), games };
-    await env.DATA?.put('deals2:' + cc, JSON.stringify(body)).catch(() => {});
+    const coming = await get(`https://store.steampowered.com/search/results/?filter=popularcomingsoon&category1=998&json=1&count=18&l=english&cc=${cc}`).then(r => r.json()).catch(() => null);
+    const soon = (coming?.items || []).map(g => ({ id: g.logo?.match(/\/apps\/(\d+)\//)?.[1], name: g.name, small: g.logo })).filter(g => g.id);
+    const body = { at: Date.now(), games, soon };
+    await env.DATA?.put('deals3:' + cc, JSON.stringify(body)).catch(() => {});
     return body;
   } catch (e) {
     console.error(e);
     return saved || { at: null, games: [] };
+  }
+}
+
+// Game search: Steam's own store search, with prices for the visitor's country
+async function gameSearch(q, cf) {
+  const cc = /^[A-Z]{2}$/.test(cf.country || '') && cf.country !== 'XX' ? cf.country : 'US';
+  if (q.length < 2) return { games: [] };
+  try {
+    const found = await (await get(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(q)}&l=english&cc=${cc}`)).json();
+    return { games: (found.items || []).filter(g => g.type === 'app').map(g => ({ id: g.id, name: g.name, small: g.tiny_image,
+      currency: g.price?.currency || null, price: g.price?.final ?? null, was: g.price?.initial ?? null })) };
+  } catch (e) {
+    console.error(e);
+    return { games: null };
   }
 }
 
@@ -712,6 +728,7 @@ export default {
       if (path === '/api/scores') return await scores(req, env);
       if (path === '/api/epic') return json(await epicSales(env, req.cf?.country));
       if (path === '/api/free') return json(await freebies(env, cf));
+      if (path === '/api/gamesearch') return json(await gameSearch((url.searchParams.get('q') || '').trim().slice(0, 60), cf));
       if (path === '/api/deals') return json(await deals(env, cf));
       if (path === '/api/translate' && req.method === 'POST') return await translate(req, env);
       if (path === '/api/feed') return json(await feed(env));
