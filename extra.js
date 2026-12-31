@@ -80,6 +80,13 @@ window.xNews=to=>{
 const fold=(title,to)=>{const d=el('details','fold','',to);d.open=true;el('summary','',title,d);return el('div','','Loading…',d)};
 const outLink=(text,href,to)=>{const a=el('a','chip',text,to);a.href=href;a.target='_blank';a.rel='noopener';a.style.cssText='display:inline-block;margin-top:8px';return a};
 let dealData,wikiData;
+// Store marks on titles and cards
+const STORE={steam:'data:image/png;base64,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',epic:'data:image/png;base64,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'};
+el('style','',`.s-steam::before,.s-epic::before,.s-both::before{content:'';display:inline-block;width:1.15em;height:1.15em;margin-right:7px;vertical-align:-.22em;background:url(${STORE.steam}) center/contain no-repeat;filter:drop-shadow(0 0 1px #fff)}
+.s-epic::before{background-image:url(${STORE.epic})}.s-both::before{width:2.5em;background-image:url(${STORE.steam}),url(${STORE.epic});background-position:left,right;background-size:1.15em 1.15em}
+.mark{width:18px;height:18px;object-fit:contain;vertical-align:-4px;margin-right:5px;filter:drop-shadow(0 0 1px #fff)}`,document.head);
+const storeMark=(store,to)=>{const i=el('img','mark','',to);i.src=STORE[store];i.alt=store==='steam'?'Steam':'Epic Games';for(const [k,v] of [['width','18px'],['height','18px'],['display','inline-block'],['margin','0 5px 0 0'],['border','0'],['border-radius','0']])i.style.setProperty(k,v,'important');return i};
+
 // Cards that swipe sideways, three to a page. wide = a landscape picture
 function gameStrip(to,items){
   const row=el('div','swipe','',to);row.style.cssText='display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;padding-bottom:6px';
@@ -92,7 +99,7 @@ function gameStrip(to,items){
       el('div','',g.title,t).style.cssText='white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600';
       const line=el('div','','',t);if(g.off)el('span','',g.off,line).style.cssText='background:#2bb8f5;color:#000;border-radius:10px;padding:1px 8px;font-size:13px;margin-right:6px';
       if(g.was)el('s','',g.was,line);
-      el('div','',g.now,t);
+      const price=el('div','','',t);if(g.store)storeMark(g.store,price);price.append(g.now);
     }
   }
 }
@@ -103,7 +110,7 @@ const epicCard=d=>({title:d.title,wide:true,image:d.thumb,off:+d.savings>=1?'-'+
 
 // One search for Steam and Epic, on sale or not
 function gameSearch(to){
-  const box=fold('🔍 Search Steam and Epic games',to);box.textContent='';
+  const box=fold('Search Steam and Epic games',to);box.textContent='';
   const input=el('input','chip w','',box);input.type='search';input.placeholder='Game name';input.setAttribute('aria-label','Game name');
   let ask=0;const out=el('div','','');
   const go=async()=>{
@@ -112,18 +119,17 @@ function gameSearch(to){
     const json=u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>null);
     const [steam,epic]=await Promise.all([json('/api/gamesearch?q='+encodeURIComponent(q)),json('https://www.cheapshark.com/api/1.0/deals?storeID=25&pageSize=30&title='+encodeURIComponent(q))]);
     if(n!==ask)return;out.textContent='';
-    el('p','note','Steam',out);
+    const fromSteam=(steam?.games||[]).map(g=>{const m=v=>new Intl.NumberFormat(undefined,{style:'currency',currency:g.currency}).format(v/100),off=g.currency&&g.was>g.price;
+      return {...steamCard(g),store:'steam',off:off?'-'+Math.round((1-g.price/g.was)*100)+'%':'',was:off?m(g.was):'',now:g.currency?m(g.price):'Free or no price yet'}});
+    const seen=new Set(),fromEpic=(epic||[]).filter(d=>!seen.has(d.title)&&seen.add(d.title)).map(d=>({...epicCard(d),store:'epic'}));
+    // one list, taking turns between the two stores
+    const all=[];for(let i=0;i<Math.max(fromSteam.length,fromEpic.length);i++)for(const g of [fromSteam[i],fromEpic[i]])if(g)all.push(g);
     if(!steam?.games)el('p','chip','Couldn’t search Steam now',out);
-    else if(!steam.games.length)el('p','chip','No Steam game found',out);
-    else gameStrip(out,steam.games.map(g=>{const c=g.currency,m=v=>new Intl.NumberFormat(undefined,{style:'currency',currency:c}).format(v/100),off=c&&g.was>g.price;
-      return {...steamCard(g),off:off?'-'+Math.round((1-g.price/g.was)*100)+'%':'',was:off?m(g.was):'',now:c?m(g.price):'Free or no price yet'}}));
-    outLink('More on Steam ↗','https://store.steampowered.com/search/?term='+encodeURIComponent(q),out);
-    el('p','note','Epic Games (US dollars)',out);
-    const seen=new Set();
     if(!epic)el('p','chip','Couldn’t search Epic now',out);
-    else if(!epic.length)el('p','chip','Not in this price list. Try the Epic store button.',out);
-    else gameStrip(out,epic.filter(d=>!seen.has(d.title)&&seen.add(d.title)).map(epicCard));
-    outLink('More on Epic ↗','https://store.epicgames.com/browse?q='+encodeURIComponent(q),out);
+    if(all.length){el('p','note','The mark shows the store. Epic prices are in US dollars.',out);gameStrip(out,all)}
+    else el('p','chip','No game found',out);
+    storeMark('steam',outLink('More on Steam ↗','https://store.steampowered.com/search/?term='+encodeURIComponent(q),out)).parentNode.style.marginRight='8px';
+    storeMark('epic',outLink('More on Epic ↗','https://store.epicgames.com/browse?q='+encodeURIComponent(q),out));
   };
   button('Search',box,go);input.onkeydown=e=>{if(e.key==='Enter')go()};box.append(out);
 }
@@ -154,7 +160,7 @@ window.xFree=async to=>{
   if(!games.length)el('p','chip','No popular paid games are free right now',box);
   games.forEach(g=>{const a=el('a','box card','',box);a.style.marginTop='8px';if(/^https:/.test(g.link)){a.href=g.link;a.target='_blank';a.rel='noopener'}
     if(/^https:/.test(g.image)){const p=el('img','','',a);p.alt='';p.loading='lazy';p.style.cssText='width:110px;height:62px;object-fit:cover;align-self:center';p.onerror=()=>p.remove();p.src=g.image}
-    const t=el('div','',g.name,a);el('small','','Free · was '+g.was,t);el('small','',g.stores+' · '+Number(g.people).toLocaleString()+' people claimed or viewed',t);
+    const t=el('div','',g.name,a);el('small','','Free · was '+g.was,t);const marks=el('small','','',t);if(/steam/i.test(g.stores))storeMark('steam',marks);if(/epic/i.test(g.stores))storeMark('epic',marks);el('small','',g.stores+' · '+Number(g.people).toLocaleString()+' people claimed or viewed',t);
     const when=el('small','','No end date listed',t);if(g.until){when.dataset.end=g.until;when.dataset.label='Ends in '}});
   const n=el('p','note','Checked '+new Date(trackData.at).toLocaleString()+'. Data from ',box);const s=el('a','','GamerPower.com ↗',n);s.href='https://www.gamerpower.com';s.target='_blank';s.rel='noopener';
 };
@@ -207,7 +213,7 @@ const WORD_LANGS='en ar bn zh ceb cs nl fil fr de el he hi hu id it ja ko ms fa 
 // Epic Games sales: swipe sideways, three games a page
 let epicData=null;
 function epicList(to){
-  const box=fold('🛒 Epic Games: sales',to);box.textContent='';
+  const box=fold('Epic Games: sales',to);box.textContent='';
   const end=Date.parse('2027-01-07T16:00:00Z'),left=end-Date.now();
   el('p','note',left>0?'Epic Holiday Sale ends in '+(left>864e5?Math.floor(left/864e5)+' days ':'')+Math.floor(left%864e5/36e5)+' hours ('+new Date(end).toLocaleString()+').':'Next big sale: no date announced yet. They usually come around March, May, July and November.',box);
   const out=el('div','','',box);el('p','chip','Loading…',out);
@@ -402,14 +408,14 @@ async function historyList(to){
 }
 
 window.xToday=to=>{
-  chart('roblox',to);chart('steam',to);
-  for(const [group,list] of Object.entries(EVENTS)){
-    el('h2','',group,to);
+  const events=group=>{
+    const list=EVENTS[group];el('h2','',group==='Steam sales'?'Next Steam sale countdown':group,to);
     const live=list.filter(e=>Date.parse(e[2])>Date.now());
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);thumb(group,name,c);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
-  }
-  freeList(to);gameSearch(to);dealsList(to);epicList(to);playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
+  };
+  freeList(to);gameSearch(to);dealsList(to);epicList(to);events('Steam sales');
+  chart('roblox',to);chart('steam',to);events('Overwatch');playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}
