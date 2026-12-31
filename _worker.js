@@ -472,18 +472,14 @@ async function itadDeals(env, country) {
 
 async function epicSales(env, country) {
   const cc = /^[A-Z]{2}$/.test(country || '') && country !== 'XX' ? country : 'US';
-  const key = 'epicsales:' + cc + (env.ITAD_KEY ? '' : ':usd');
+  const key = 'epic2:' + cc + (env.ITAD_KEY ? '' : ':usd');
   const saved = await env.DATA?.get(key, 'json').catch(() => null);
   if (saved && Date.now() - saved.at < 108e5) return saved;
   const read = url => fetch(url, { headers: { 'User-Agent': 'arrowthrough/1.0' }, signal: AbortSignal.timeout(8000) }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
   const local = await itadDeals(env, cc);
-  const [deals, promo] = await Promise.all([
-    local ? null : read('https://www.cheapshark.com/api/1.0/deals?storeID=25&onSale=1&sortBy=DealRating&pageSize=40').catch(() => null),
-    read('https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=PH&allowCountries=PH').catch(() => null)]);
-  const seen = new Set();
-  const games = local || deals && deals.filter(d => +d.savings >= 1 && !seen.has(d.title) && seen.add(d.title)).slice(0, 18).map(d => ({
-    title: d.title, image: d.thumb, off: Math.round(+d.savings), was: d.normalPrice, price: d.salePrice, currency: 'USD',
-    link: 'https://www.cheapshark.com/redirect?dealID=' + d.dealID }));
+  // The phone asks CheapShark for US dollar prices itself, as CheapShark recommends
+  const promo = await read('https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=PH&allowCountries=PH').catch(() => null);
+  const games = local || [];
   const next = promo && promo.data.Catalog.searchStore.elements.flatMap(g => {
     const o = g.promotions?.upcomingPromotionalOffers?.flatMap(p => p.promotionalOffers).find(o => Date.parse(o.startDate) > Date.now());
     if (!o) return [];
@@ -494,9 +490,8 @@ async function epicSales(env, country) {
       link: slug ? 'https://store.epicgames.com/p/' + slug : 'https://store.epicgames.com/free-games' }];
   });
   // if one source fails, keep what it gave last time
-  const body = { at: Date.now(), games: games || saved?.games || [], next: next || saved?.next || [],
-    source: local ? 'IsThereAnyDeal' : games ? 'CheapShark' : saved?.source };
-  if (games || next) await env.DATA?.put(key, JSON.stringify(body)).catch(() => {});
+  const body = { at: Date.now(), games, next: next || saved?.next || [], source: local ? 'IsThereAnyDeal' : null };
+  if (next) await env.DATA?.put(key, JSON.stringify(body)).catch(() => {});
   return body;
 }
 

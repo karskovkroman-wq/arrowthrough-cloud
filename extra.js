@@ -181,17 +181,32 @@ function epicList(to){
     }
   };
   (async()=>{
-    try{if(!epicData||Date.now()-epicData.got>9e5){const r=await fetch('/api/epic');if(!r.ok)throw 0;const j=await r.json();if(!j.games.length&&!j.next.length)throw 0;epicData={...j,got:Date.now()}}}catch(e){}
+    let why='';
+    if(!epicData||Date.now()-epicData.got>9e5){
+      let j={games:[],next:[],at:Date.now()};
+      try{const r=await fetch('/api/epic');if(r.ok)j=await r.json()}catch(e){}
+      if(!j.games.length){
+        // US dollar prices come straight from CheapShark to this phone; the last good list is kept for bad days
+        try{
+          const r=await fetch('https://www.cheapshark.com/api/1.0/deals?storeID=25&onSale=1&sortBy=DealRating&pageSize=40');if(!r.ok)throw new Error('error '+r.status);
+          const seen=new Set();
+          j.games=(await r.json()).filter(d=>+d.savings>=1&&!seen.has(d.title)&&seen.add(d.title)).slice(0,18).map(d=>({title:d.title,image:d.thumb,off:Math.round(+d.savings),was:d.normalPrice,price:d.salePrice,currency:'USD',link:'https://www.cheapshark.com/redirect?dealID='+d.dealID}));
+          j.source='CheapShark';if(j.games.length)set('epicSale',{at:Date.now(),games:j.games});
+        }catch(e){why=e.message;const old=get('epicSale');if(old&&Date.now()-old.at<864e5){j.games=old.games;j.source='CheapShark';j.at=old.at}}
+      }
+      if(j.games.length||j.next.length)epicData={...j,got:j.games.length?Date.now():0};
+    }
     out.textContent='';
-    if(!epicData){el('p','chip','Couldn’t load Epic sales right now',out);return}
+    if(!epicData){el('p','chip','Couldn’t load Epic sales right now'+(why?' ('+why+')':''),out);return}
+    if(!epicData.games.length)el('p','chip','Couldn’t load the sale games right now'+(why?' ('+why+')':'')+'. Close and reopen your browser later.',out);
     if(epicData.games.length){
       const cur=epicData.games[0].currency||'USD',money=v=>new Intl.NumberFormat(undefined,{style:'currency',currency:cur}).format(+v);
       el('p','note','On sale now. Swipe left or right. Prices in '+cur+(cur==='USD'?'; your Epic price may differ.':'. Check the price on Epic before you buy.'),out);
       strip(epicData.games.map(g=>({...g,off:'-'+g.off+'%',was:money(g.was),now:money(g.price)})));
     }
-    el('p','note','Coming soon on Epic',out);
-    if(epicData.next.length)strip(epicData.next.map(g=>({...g,now:'Starts '+new Date(g.from).toLocaleDateString('en',{month:'short',day:'numeric'})})));
-    else el('p','chip','Nothing announced yet',out);
+    // coming free games are at the top of Today, so only coming discounts are listed here
+    const soon=epicData.next.filter(g=>g.off!=='Free');
+    if(soon.length){el('p','note','Coming soon on Epic',out);strip(soon.map(g=>({...g,now:'Starts '+new Date(g.from).toLocaleDateString('en',{month:'short',day:'numeric'})})))}
     el('p','note','Updated '+new Date(epicData.at).toLocaleString()+' · Sale prices from '+(epicData.source||'CheapShark'),out);
     outLink('Open the Epic Games Store ↗','https://store.epicgames.com/',out);
   })();

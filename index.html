@@ -233,10 +233,11 @@ function draw(){
   today.textContent='';news.textContent='';
   el('h2','','Free on Epic now',today);
   for(const [key,label] of [['now','Ends in '],['next','Free in ']]){
-    if(key==='next'){window.xFree?.(today);el('h2','','Coming next',today);}
+    if(key==='next')el('h2','','Coming next',today);
     const g=data.epic?.[key]||[];if(!g.length)el('p','chip',data.epic?'Nothing listed right now':'Couldn’t load Epic games',today);
     g.forEach(x=>{const [t]=card(today,x.title,[''],x.image,x.link);t.dataset.end=Date.parse(x.until);t.dataset.label=label});
   }
+  window.xFree?.(today);
   window.xToday?.(today);el('h2','','App status',today);
   Object.entries(data.status).forEach(([k,v])=>el('p','chip',k+': '+({ok:'✓ Working',bad:'⚠ Having problems',unknown:'? Couldn’t check'})[v],today));
   const dd=el('a','chip','Check other apps on Downdetector',today);dd.href='https://downdetector.com';dd.target='_blank';dd.rel='noopener';dd.style.cssText='display:block;margin-top:10px';
@@ -261,9 +262,9 @@ async function load(){if(busy)return;busy=true;
 setInterval(tick,1000);
 })();
 </script>
-<script src="/extra.js?v=20261229l"></script>
+<script src="/extra.js?v=20261229n"></script>
 <script src="/near.js"></script>
 <script src="/country.js?v=20261228"></script>
-<script src="/notify.js?v=20261229k"></script>
+<script src="/notify.js?v=20261229l"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));</script>
 </body></html>
