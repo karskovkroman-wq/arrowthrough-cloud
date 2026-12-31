@@ -43,6 +43,7 @@ const ABOUT=[
 '📴 After one visit with internet, open the site offline to play Arrow Escapers, use the photo tools and see saved copies of Today and News',
 '🔍 Search Steam and Epic games with pictures and prices, on sale or not',
 '🛒 Swipe sideways through popular Steam sales, coming Steam games and well reviewed Epic sales on Today',
+'🟥 Swipe the most played Roblox and Steam games, search Roblox games and see free avatar items',
 '🎁 See free games on Epic with countdowns in your own time and the next free game right below, plus free and sale games on Steam',
 '⏳ Count down to the next Steam sales',
 '✅ Check if an app or website is having problems',

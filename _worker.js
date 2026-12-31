@@ -55,12 +55,12 @@ async function feed(env) {
 
 // Roblox "Top Playing Now" chart. Roblox doesn't officially document it, so keep the last good copy
 async function roblox(env) {
-  const saved = await env.DATA?.get('roblox', 'json').catch(() => null);
+  const saved = await env.DATA?.get('roblox2', 'json').catch(() => null);
   if (saved && Date.now() - saved.at < 9e5) return saved;
   try {
     const d = await (await get(`https://apis.roblox.com/explore-api/v1/get-sort-content?sessionId=${crypto.randomUUID()}&sortId=top-playing-now&device=computer&country=all`)).json();
     const games = (d.games || []).filter(g => g.universeId && g.rootPlaceId && g.name && !g.isSponsored)
-      .sort((a,b) => b.playerCount - a.playerCount).slice(0,10)
+      .sort((a,b) => b.playerCount - a.playerCount).slice(0,18)
       .map(g => ({ id: g.universeId, place: g.rootPlaceId, name: g.name, players: g.playerCount }));
     if (!games.length) throw new Error('No games');
     // pictures are optional: the list still shows if they fail
@@ -68,7 +68,7 @@ async function roblox(env) {
       .then(r => r.json()).catch(() => null);
     for (const g of games) g.image = t?.data?.find(i => i.targetId === g.id)?.imageUrl || null;
     const body = { at: Date.now(), games };
-    await env.DATA?.put('roblox', JSON.stringify(body)).catch(() => {});
+    await env.DATA?.put('roblox2', JSON.stringify(body)).catch(() => {});
     return body;
   } catch (e) {
     console.error(e);
@@ -78,11 +78,11 @@ async function roblox(env) {
 
 // Steam's live "most played" chart, with names and pictures from the Steam store
 async function steam(env) {
-  const saved = await env.DATA?.get('steam', 'json').catch(() => null);
+  const saved = await env.DATA?.get('steam2', 'json').catch(() => null);
   if (saved && Date.now() - saved.at < 9e5) return saved;
   try {
     const d = await (await get('https://api.steampowered.com/ISteamChartsService/GetGamesByConcurrentPlayers/v1/')).json();
-    const top = (d.response?.ranks || []).slice(0,16), known = saved?.info || {}, info = {};
+    const top = (d.response?.ranks || []).slice(0,24), known = saved?.info || {}, info = {};
     // names are remembered, so the store is only asked about games new to the list
     await Promise.all(top.map(async ({ appid }) => {
       if (known[appid]) { info[appid] = known[appid]; return; }
@@ -91,11 +91,11 @@ async function steam(env) {
       if (x?.name) info[appid] = { name: x.name, image: x.header_image || null, type: x.type };
     }));
     // skips tools such as Wallpaper Engine
-    const games = top.filter(g => info[g.appid]?.type === 'game').slice(0,10).map(g => ({ id: g.appid,
+    const games = top.filter(g => info[g.appid]?.type === 'game').slice(0,18).map(g => ({ id: g.appid,
       name: info[g.appid].name, image: info[g.appid].image, players: g.concurrent_in_game, peak: g.peak_in_game }));
     if (!games.length) throw new Error('No games');
     const body = { at: Date.now(), games, info };
-    await env.DATA?.put('steam', JSON.stringify(body)).catch(() => {});
+    await env.DATA?.put('steam2', JSON.stringify(body)).catch(() => {});
     return body;
   } catch (e) {
     console.error(e);
@@ -198,6 +198,44 @@ async function gameSearch(q, cf) {
   } catch (e) {
     console.error(e);
     return { games: null };
+  }
+}
+
+// Roblox game search, with game icons
+async function robloxSearch(q) {
+  if (q.length < 2) return { games: [] };
+  try {
+    const d = await (await get(`https://apis.roblox.com/search-api/omni-search?searchQuery=${encodeURIComponent(q)}&sessionId=${crypto.randomUUID()}&pageType=all`)).json();
+    const games = (d.searchResults || []).flatMap(r => r.contents || []).filter(g => g.universeId && g.rootPlaceId && g.name && !g.isSponsored).slice(0, 18)
+      .map(g => ({ id: g.universeId, place: g.rootPlaceId, name: g.name, players: g.playerCount }));
+    if (games.length) {
+      const t = await get(`https://thumbnails.roblox.com/v1/games/icons?universeIds=${games.map(g => g.id).join(',')}&size=150x150&format=Png&isCircular=false`).then(r => r.json()).catch(() => null);
+      for (const g of games) g.image = t?.data?.find(i => i.targetId === g.id)?.imageUrl || null;
+    }
+    return { games };
+  } catch (e) {
+    console.error(e);
+    return { games: null };
+  }
+}
+
+// Avatar items that cost 0 Robux in the Roblox catalog
+async function robloxFree(env) {
+  const saved = await env.DATA?.get('robloxfree', 'json').catch(() => null);
+  if (saved && Date.now() - saved.at < 36e5) return saved;
+  try {
+    const d = await (await get('https://catalog.roblox.com/v1/search/items/details?Category=1&MaxPrice=0&SortType=3&Limit=30')).json();
+    const items = (d.data || []).filter(i => i.itemType === 'Asset' && i.price === 0).slice(0, 18)
+      .map(i => ({ id: i.id, name: i.name, creator: i.creatorName || 'Roblox', link: 'https://www.roblox.com/catalog/' + i.id }));
+    if (!items.length) throw new Error('No items');
+    const t = await get(`https://thumbnails.roblox.com/v1/assets?assetIds=${items.map(i => i.id).join(',')}&size=150x150&format=Png`).then(r => r.json()).catch(() => null);
+    for (const i of items) i.image = t?.data?.find(x => x.targetId === i.id)?.imageUrl || null;
+    const body = { at: Date.now(), items };
+    await env.DATA?.put('robloxfree', JSON.stringify(body)).catch(() => {});
+    return body;
+  } catch (e) {
+    console.error('robloxfree', e.message);
+    return saved || { at: null, items: [] };
   }
 }
 
@@ -710,6 +748,8 @@ export default {
         ctx.waitUntil(env.DATA.put('online/' + id, String(now), { expirationTtl: 90, metadata: { place: [cf.city, cf.country].filter(Boolean).join(', ') || 'Unknown', device: device(req.headers.get('user-agent') || '') } }).catch(() => {}));
         return json({ ok: true });
       }
+      if (path === '/api/robloxsearch') return json(await robloxSearch((url.searchParams.get('q') || '').trim().slice(0, 60)));
+      if (path === '/api/robloxfree') return json(await robloxFree(env));
       if (path === '/api/roblox') return json(await roblox(env));
       if (path === '/api/steam') return json(await steam(env));
       if (path === '/api/local') return await local(cf, (url.searchParams.get('q') || '').replace(/[^\p{L}\p{M}\p{N} ,'.-]/gu,'').trim().slice(0,60))

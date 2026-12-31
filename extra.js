@@ -29,10 +29,8 @@ function drawChart(k,to){
   const c=CHARTS[k],d=c.data;to.textContent='';
   if(!d?.games?.length)el('p','chip','Couldn’t load these games right now',to);
   else{
-    d.games.forEach((g,i)=>{const a=el('a','box card','',to);a.style.marginTop='8px';a.href=c.link(g);a.target='_blank';a.rel='noopener';
-      if(g.image){const p=el('img','','',a);p.src=g.image;p.alt='';p.loading='lazy';p.style.cssText=c.shape}
-      const t=el('div','',(i+1)+'. '+g.name,a);el('small','',Number(g.players||0).toLocaleString()+' playing',t);
-      if(g.peak)el('small','','Today’s peak: '+Number(g.peak).toLocaleString(),t)});
+    el('p','note','Swipe left or right.',to);
+    gameStrip(to,d.games.map((g,n)=>({title:(n+1)+'. '+g.name,image:g.image,shape:c.shape,link:c.link(g),now:Number(g.players||0).toLocaleString()+' playing',extra:g.peak?'Today’s peak: '+Number(g.peak).toLocaleString():''})));
     el('p','note','Updated '+new Date(d.at).toLocaleString(),to);
   }
   const all=el('a','chip',c.more,to);all.href=c.all;all.target='_blank';all.rel='noopener';all.style.cssText='display:inline-block;margin-top:8px';
@@ -94,8 +92,9 @@ function gameStrip(to,items){
     const page=el('div','','',row);page.style.cssText='flex:0 0 '+(items.length>3?'88%':'100%')+';min-width:0;scroll-snap-align:start';
     for(const g of items.slice(i,i+3)){
       const a=el('a','box card','',page);a.href=g.link;a.target='_blank';a.rel='noopener';a.style.cssText='margin-top:8px;height:112px;overflow:hidden;align-items:center';
-      if(g.image){const p=el('img','','',a);p.alt='';p.loading='lazy';p.style.cssText=(g.wide?'width:104px;height:49px':'width:64px;height:86px')+';object-fit:cover;flex:none';p.onerror=()=>g.backup&&p.src!==g.backup?p.src=g.backup:p.remove();p.src=g.image}
+      if(g.image){const p=el('img','','',a);p.alt='';p.loading='lazy';p.style.cssText=(g.shape||(g.wide?'width:104px;height:49px':'width:64px;height:86px'))+';object-fit:cover;flex:none';const more=[g.backup,g.last].filter(u=>u&&u!==g.image);p.onerror=()=>more.length?p.src=more.shift():p.remove();p.src=g.image}
       const t=el('div','','',a);t.style.minWidth='0';
+      if(g.extra)el('small','',g.extra,t);
       el('div','',g.title,t).style.cssText='white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600';
       const line=el('div','','',t);if(g.off)el('span','',g.off,line).style.cssText='background:#2bb8f5;color:#000;border-radius:10px;padding:1px 8px;font-size:13px;margin-right:6px';
       if(g.was)el('s','',g.was,line);
@@ -103,7 +102,7 @@ function gameStrip(to,items){
     }
   }
 }
-const steamCard=g=>({title:g.name,wide:true,image:'https://cdn.cloudflare.steamstatic.com/steam/apps/'+g.id+'/header.jpg',backup:g.image||g.small,link:'https://store.steampowered.com/app/'+g.id});
+const steamCard=g=>({title:g.name,wide:true,image:'https://cdn.cloudflare.steamstatic.com/steam/apps/'+g.id+'/header.jpg',backup:g.image||g.small,last:g.small,link:'https://store.steampowered.com/app/'+g.id});
 const usd=v=>'$'+(+v).toFixed(2);
 const epicCard=d=>({title:d.title,wide:true,image:d.thumb,off:+d.savings>=1?'-'+Math.round(+d.savings)+'%':'',was:+d.savings>=1?usd(d.normalPrice):'',
   now:d.releaseDate*1000>Date.now()?'Coming '+new Date(d.releaseDate*1000).toLocaleDateString('en',{dateStyle:'medium'}):usd(d.salePrice),link:'https://www.cheapshark.com/redirect?dealID='+d.dealID});
@@ -134,6 +133,37 @@ function gameSearch(to){
   button('Search',box,go);input.onkeydown=e=>{if(e.key==='Enter')go()};box.append(out);
 }
 
+// Roblox: game search and free avatar items
+function robloxSearch(to){
+  const box=fold('Search Roblox games',to);box.textContent='';
+  const input=el('input','chip w','',box);input.type='search';input.placeholder='Roblox game name';input.setAttribute('aria-label','Roblox game name');
+  let ask=0;const out=el('div','','');
+  const go=async()=>{
+    const q=input.value.trim(),n=++ask;if(q.length<2){out.textContent='Type at least 2 letters';return}
+    out.textContent='Searching…';let d=null;
+    try{const r=await fetch('/api/robloxsearch?q='+encodeURIComponent(q));if(r.ok)d=await r.json()}catch(e){}
+    if(n!==ask)return;out.textContent='';
+    if(!d?.games)el('p','chip','Couldn’t search Roblox now',out);
+    else if(!d.games.length)el('p','chip','No game found',out);
+    else gameStrip(out,d.games.map(g=>({title:g.name,image:g.image,shape:'width:76px;height:76px',link:'https://www.roblox.com/games/'+g.place,now:Number(g.players||0).toLocaleString()+' playing'})));
+  };
+  button('Search',box,go);input.onkeydown=e=>{if(e.key==='Enter')go()};box.append(out);
+}
+let robloxItems=null;
+function robloxFree(to){
+  const box=fold('Roblox: free avatar items',to);box.textContent='';el('p','chip','Loading…',box);
+  (async()=>{
+    try{if(!robloxItems||Date.now()-robloxItems.got>9e5){const r=await fetch('/api/robloxfree');if(!r.ok)throw 0;const j=await r.json();if(!j.items.length)throw 0;robloxItems={...j,got:Date.now()}}}catch(e){}
+    box.textContent='';
+    if(!robloxItems)el('p','chip','Couldn’t load free items right now',box);
+    else{
+      gameStrip(box,robloxItems.items.map(g=>({title:g.name,image:g.image,shape:'width:76px;height:76px',link:g.link,now:'Free · by '+g.creator})));
+      el('p','note','Updated '+new Date(robloxItems.at).toLocaleString()+'. Check the price on Roblox before getting an item.',box);
+    }
+    outLink('See free items on Roblox ↗','https://www.roblox.com/catalog?Category=1&MaxPrice=0',box);
+  })();
+}
+
 async function dealsList(to){
   const box=fold('Steam: popular games on sale',to);
   try{if(!dealData||Date.now()-dealData.got>9e5){const r=await fetch('/api/deals');if(!r.ok)throw 0;const d=await r.json();if(!d.games.length)throw 0;dealData={...d,got:Date.now()}}
@@ -141,6 +171,9 @@ async function dealsList(to){
   box.textContent='';
   if(!dealData)el('p','chip','Couldn’t load the sales right now',box);
   else{
+    const now=Date.now(),sale=EVENTS['Steam sales'].find(e=>Date.parse(e[2])>now);
+    if(sale){const on=Date.parse(sale[1])<=now,at=Date.parse(on?sale[2]:sale[1]),left=at-now;
+      el('p','note','Steam '+sale[0]+(on?' ends in ':' starts in ')+(left>864e5?Math.floor(left/864e5)+' days ':'')+Math.floor(left%864e5/36e5)+' hours ('+new Date(at).toLocaleString()+').',box)}
     el('p','note','Top selling games on sale. Swipe left or right.',box);
     gameStrip(box,dealData.games.map(g=>({...steamCard(g),off:'-'+g.off+'%',was:g.was,now:g.now})));
     if(dealData.soon?.length){el('p','note','Popular games coming soon on Steam',box);gameStrip(box,dealData.soon.map(g=>({...steamCard(g),now:'Coming soon'})))}
@@ -415,7 +448,7 @@ window.xToday=to=>{
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);thumb(group,name,c);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   };
   freeList(to);gameSearch(to);dealsList(to);epicList(to);events('Steam sales');
-  chart('roblox',to);chart('steam',to);events('Overwatch');playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
+  chart('roblox',to);robloxSearch(to);robloxFree(to);chart('steam',to);events('Overwatch');playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}
