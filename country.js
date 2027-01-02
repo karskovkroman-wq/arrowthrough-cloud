@@ -45,6 +45,7 @@ function frame(geo){
   const near=boxes.filter(b=>{const [x,y]=mid(b);return Math.abs(x-mx)<25&&Math.abs(y-my)<20});
   return [[Math.min(...near.map(b=>b.s)),Math.min(...near.map(b=>b.w))],[Math.max(...near.map(b=>b.n)),Math.max(...near.map(b=>b.e))]];
 }
+window.xShape=shape;window.xFrame=frame; // the flight tracker uses the same borders
 function fit(){
   if(!map||!area)return;
   map.invalidateSize();map.setMinZoom(0);map.setMaxBounds(null);
