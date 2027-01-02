@@ -183,6 +183,50 @@ function biggestGames(to){
   el('p','note','Figures collected January 2027.',box);
 }
 
+// Steam Workshop: favourite a game, then browse its mods. Tapping a mod opens it on Steam
+function workshop(to){
+  const box=fold('Steam Workshop mods',to);box.textContent='';
+  el('p','note','Search a game, then tap it to see its mods.',box);
+  const favs=el('div','','',box),input=el('input','chip w','',box);input.type='search';input.placeholder='Game name';input.setAttribute('aria-label','Game name for Workshop');input.style.marginBottom='14px';
+  let ask=0,saved=get('wsFavs')||[];const found=el('div','',''),view=el('div','','');
+  const chip=(text,parent,fn)=>{const b=el('button','chip',text,parent);b.type='button';b.style.margin='0 10px 12px 0';b.onclick=fn;return b};
+  const drawFavs=()=>{favs.textContent='';saved.forEach(g=>chip('★ '+g.name,favs,()=>openGame(g)))};
+  const search=async()=>{
+    const q=input.value.trim(),n=++ask;if(q.length<2){found.textContent='Type at least 2 letters';return}
+    found.textContent='Searching…';view.textContent='';
+    let d=null;try{const r=await fetch('/api/gamesearch?q='+encodeURIComponent(q));if(r.ok)d=await r.json()}catch(e){}
+    if(n!==ask)return;found.textContent='';
+    if(!d?.games?.length){found.textContent=d?.games?'No game found':'Couldn’t search right now';return}
+    d.games.slice(0,8).forEach(g=>chip(g.name,found,()=>openGame({id:g.id,name:g.name})));
+  };
+  chip('Search',box,search);input.onkeydown=e=>{if(e.key==='Enter')search()};box.append(found,view);
+  function openGame(game){
+    ask++;found.textContent='';view.textContent='';let page=1,load=0;
+    el('b','',game.name,view).style.cssText='display:block;margin:6px 0 10px';
+    const isFav=()=>saved.some(g=>g.id===game.id);
+    const star=chip('',view,()=>{saved=isFav()?saved.filter(g=>g.id!==game.id):[...saved,game];set('wsFavs',saved);label();drawFavs()});
+    const label=()=>star.textContent=isFav()?'★ Favourite (tap to remove)':'☆ Add to favourites';label();
+    const select=(name,options)=>{const s=el('select','chip w','',view);s.setAttribute('aria-label',name);s.style.marginBottom='12px';for(const [v,t] of options)el('option','',t,s).value=v;s.onchange=()=>{page=1;show()};return s};
+    const sort=select('Sort mods',[['trend','Popular this week'],['new','Newest'],['top','Top rated']]);
+    const cat=select('Category',[['','All categories']]);
+    const word=el('input','chip w','',view);word.type='search';word.placeholder='Search mods';word.setAttribute('aria-label','Search mods');word.style.marginBottom='12px';word.onchange=()=>{page=1;show()};
+    const out=el('div','','',view),nav=el('div','','',view);
+    async function show(){
+      const n=++load;out.textContent='Loading mods…';nav.textContent='';
+      let d=null;try{const r=await fetch('/api/workshop?'+new URLSearchParams({app:game.id,sort:sort.value,tag:cat.value,q:word.value.trim(),page}));if(r.ok)d=await r.json()}catch(e){}
+      if(n!==load)return;out.textContent='';
+      if(!d||d.error){out.textContent=d?.error||'Couldn’t load mods right now.';return}
+      for(const t of d.tags)if(![...cat.options].some(o=>o.value===t))el('option','',t,cat).value=t;
+      if(!d.mods.length){out.textContent='No mods found. This game may not have a Workshop.';return}
+      gameStrip(out,d.mods.map(m=>({title:m.title,image:m.image,shape:'width:76px;height:76px',link:'https://steamcommunity.com/sharedfiles/filedetails/?id='+m.id,now:Number(m.subs).toLocaleString()+' subscribers',extra:m.tags.slice(0,2).join(', ')})));
+      if(page>1)chip('← Previous',nav,()=>{page--;show()});
+      if(page*18<d.total)chip('Next →',nav,()=>{page++;show()});
+    }
+    show();
+  }
+  drawFavs();
+}
+
 async function dealsList(to){
   const box=fold('Steam: popular games on sale',to);
   try{if(!dealData||Date.now()-dealData.got>9e5){const r=await fetch('/api/deals');if(!r.ok)throw 0;const d=await r.json();if(!d.games.length)throw 0;dealData={...d,got:Date.now()}}
@@ -466,7 +510,7 @@ window.xToday=to=>{
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);thumb(group,name,c);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   };
-  freeList(to);gameSearch(to);dealsList(to);events('Steam sales');chart('steam',to);epicList(to);biggestGames(to);
+  freeList(to);gameSearch(to);dealsList(to);events('Steam sales');chart('steam',to);workshop(to);epicList(to);biggestGames(to);
   chart('roblox',to);robloxSearch(to);robloxFree(to);events('Overwatch');playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);

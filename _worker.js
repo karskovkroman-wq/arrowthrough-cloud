@@ -251,6 +251,27 @@ async function flights(lat, lon) {
   return { ac: null };
 }
 
+// Steam Workshop items for one game. Needs the STEAM_KEY secret
+async function workshop(env, p) {
+  const app = p.get('app') || '';
+  if (!/^\d{1,10}$/.test(app)) return { error: 'Pick a game first.' };
+  if (!env.STEAM_KEY) return { error: 'Workshop search isn’t set up yet (STEAM_KEY is missing).' };
+  const text = (p.get('q') || '').trim().slice(0, 60), tag = (p.get('tag') || '').slice(0, 60);
+  const q = new URLSearchParams({ key: env.STEAM_KEY, appid: app, numperpage: '18', page: String(Math.min(500, Math.max(1, Number(p.get('page')) || 1))),
+    query_type: text ? '12' : ({ new: '1', top: '0' })[p.get('sort')] || '3', days: '7', filetype: '0', return_previews: 'true', return_tags: 'true' });
+  if (text) q.set('search_text', text);
+  if (tag) q.set('requiredtags[0]', tag);
+  try {
+    const d = (await (await get('https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/?' + q)).json()).response;
+    const mods = (d.publishedfiledetails || []).filter(m => m.title).map(m => ({ id: m.publishedfileid, title: m.title, image: m.preview_url || null,
+      subs: m.subscriptions || 0, tags: (m.tags || []).map(t => t.tag) }));
+    return { mods, total: d.total || 0, tags: [...new Set(mods.flatMap(m => m.tags))].sort().slice(0, 60) };
+  } catch (e) {
+    console.error('workshop', e.message);
+    return { error: 'Couldn’t load mods right now.' };
+  }
+}
+
 // Paid Steam games that are free to keep right now. Steam gives the list; GamerPower gives the end date when it has one
 async function freebies(env, cf) {
   const cc = /^[A-Z]{2}$/.test(cf.country || '') && cf.country !== 'XX' ? cf.country : 'US';
@@ -710,7 +731,7 @@ async function scores(req, env) {
 // Spam limits per visitor. They are kept in this server's memory, so they need no setup and use no storage writes
 // path: [requests per minute, requests per day]
 const LIMITS = { all: [400, 20000], '/api/translate': [15, 300], '/api/words': [20, 300], '/api/player': [20, 500], '/api/unshort': [20, 300],
-  '/api/gamesearch': [30, 1000], '/api/robloxsearch': [30, 1000], '/api/scores': [30, 1000], '/api/flights': [90, 6000], '/api/check': [300, 3000] };
+  '/api/gamesearch': [30, 1000], '/api/workshop': [30, 1000], '/api/robloxsearch': [30, 1000], '/api/scores': [30, 1000], '/api/flights': [90, 6000], '/api/check': [300, 3000] };
 const used = new Map();
 function tooMany(ip, path, now = Date.now()) {
   if (used.size > 5000) used.clear();
@@ -785,6 +806,7 @@ export default {
       if (path === '/api/robloxsearch') return json(await robloxSearch((url.searchParams.get('q') || '').trim().slice(0, 60)));
       if (path === '/api/robloxfree') return json(await robloxFree(env));
       if (path === '/api/flights') return json(await flights(Number(url.searchParams.get('lat') ?? NaN), Number(url.searchParams.get('lon') ?? NaN)));
+      if (path === '/api/workshop') return json(await workshop(env, url.searchParams));
       if (path === '/api/roblox') return json(await roblox(env));
       if (path === '/api/steam') return json(await steam(env));
       if (path === '/api/local') return await local(cf, (url.searchParams.get('q') || '').replace(/[^\p{L}\p{M}\p{N} ,'.-]/gu,'').trim().slice(0,60))

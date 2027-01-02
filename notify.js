@@ -51,6 +51,8 @@ const ABOUT=[
 '📝 Write private notes with photos in the Tools tab and save them as a PDF or a photo',
 '🧰 Tools tab: My notes, Photo info cleaner, Retro camera, Short link revealer, Password leak check, Website age check, QR codes, NFC tags, Bluetooth check, Flashlight, Broken link check, Free book finder, Moon and sunset, and What’s my IP',
 '📚 Find free books, see tonight’s moon and sunset time, and check your public IP in Tools',
+'🔧 Browse Steam Workshop mods under the Steam most played games, with favourite games and categories',
+'🛡️ Get free VPN apps from Internet & websites on the Links tab',
 '🎁 See free games on Epic with countdowns in your own time and the next free game right below, plus free and sale games on Steam',
 '⏳ Count down to the next Steam sales',
 '✅ Check if an app or website is having problems',
