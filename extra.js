@@ -280,13 +280,26 @@ const win=el('dialog','','',document.body);
 async function readWiki(a){
   const title=a.titles.normalized;win.textContent='';
   el('button','chip','Close',win).onclick=()=>win.close();
-  el('h2','',title,win);const body=el('div','','Loading…',win);win.showModal();win.scrollTop=0;
+  el('h2','',title,win);const why=el('div','','',win),body=el('div','','Loading…',win);win.showModal();win.scrollTop=0;
+  whyTrending(title,why);
   try{const r=await fetch('https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&origin=*&titles='+encodeURIComponent(title));
     const text=Object.values((await r.json()).query.pages)[0].extract;if(!text)throw 0;body.textContent='';
     text.split('\n').filter(l=>l.trim()).forEach(l=>{const h=l.match(/^=+\s*(.*?)\s*=+$/),p=el(h?'h3':'p','',h?h[1]:l,body);p.style.marginTop='10px'});
   }catch(e){body.textContent='Couldn’t load this article.'}
   const src=el('p','note','Text from Wikipedia, CC BY-SA 4.0. ',win);outLink('Open on Wikipedia ↗','https://en.wikipedia.org/wiki/'+encodeURIComponent(title),src);
 }
+// Recent headlines about the article, as clues to why many people are reading it
+async function whyTrending(title,box){
+  el('h3','','Why it may be trending',box);const out=el('div','','Checking recent news…',box);
+  let d=null;try{const r=await fetch('/api/why?title='+encodeURIComponent(title));if(r.ok)d=await r.json()}catch(e){}
+  out.textContent='';
+  if(!d?.news){el('p','note','Couldn’t check the news right now.',out);return}
+  if(!d.news.length){el('p','note','No news from the past week was found. It could be an anniversary, a TV show or social media.',out);return}
+  for(const n of d.news){const a=el('a','box note','',out);a.href=n.link;a.target='_blank';a.rel='noopener';a.style.cssText='display:block;margin-bottom:10px';
+    el('div','',n.title,a);if(n.time)el('small','',new Date(n.time).toLocaleDateString('en',{dateStyle:'medium'}),a)}
+  el('p','note','These are recent headlines from Google News. They are clues, not proof of why people are reading.',out);
+}
+
 async function wikiList(to){
   const box=fold('Wikipedia: most read',to);
   if(!wikiData||Date.now()-wikiData.got>36e5)for(let back=0;back<3;back++){

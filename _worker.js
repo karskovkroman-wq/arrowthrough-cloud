@@ -272,6 +272,20 @@ async function workshop(env, p) {
   }
 }
 
+// Recent news about a Wikipedia article title
+async function why(title) {
+  const name = title.replace(/\s*\(.*?\)\s*$/, '').replace(/"/g, '').trim();
+  if (!name) return { news: [] };
+  try {
+    const xml = await (await get(`https://news.google.com/rss/search?q=${encodeURIComponent(`"${name}" ${title.match(/\(.*?(film|series|band|album|song|game)\)/i)?.[1] || ''} when:7d`)}&hl=en-US&gl=US&ceid=US:en`)).text();
+    return { news: xml.split(/<item[\s>]/).slice(1, 6).map(x => ({ title: tag(x, 'title'), link: tag(x, 'link'), time: Date.parse(tag(x, 'pubDate')) || 0 }))
+      .filter(n => /^https:/.test(n.link)).sort((a, b) => b.time - a.time) };
+  } catch (e) {
+    console.error('why', e.message);
+    return { news: null };
+  }
+}
+
 // Paid Steam games that are free to keep right now. Steam gives the list; GamerPower gives the end date when it has one
 async function freebies(env, cf) {
   const cc = /^[A-Z]{2}$/.test(cf.country || '') && cf.country !== 'XX' ? cf.country : 'US';
@@ -731,7 +745,7 @@ async function scores(req, env) {
 // Spam limits per visitor. They are kept in this server's memory, so they need no setup and use no storage writes
 // path: [requests per minute, requests per day]
 const LIMITS = { all: [400, 20000], '/api/translate': [15, 300], '/api/words': [20, 300], '/api/player': [20, 500], '/api/unshort': [20, 300],
-  '/api/gamesearch': [30, 1000], '/api/workshop': [30, 1000], '/api/robloxsearch': [30, 1000], '/api/scores': [30, 1000], '/api/flights': [90, 6000], '/api/check': [300, 3000] };
+  '/api/gamesearch': [30, 1000], '/api/workshop': [30, 1000], '/api/why': [30, 1000], '/api/robloxsearch': [30, 1000], '/api/scores': [30, 1000], '/api/flights': [90, 6000], '/api/check': [300, 3000] };
 const used = new Map();
 function tooMany(ip, path, now = Date.now()) {
   if (used.size > 5000) used.clear();
@@ -807,6 +821,7 @@ export default {
       if (path === '/api/robloxfree') return json(await robloxFree(env));
       if (path === '/api/flights') return json(await flights(Number(url.searchParams.get('lat') ?? NaN), Number(url.searchParams.get('lon') ?? NaN)));
       if (path === '/api/workshop') return json(await workshop(env, url.searchParams));
+      if (path === '/api/why') return json(await why((url.searchParams.get('title') || '').slice(0, 120)));
       if (path === '/api/roblox') return json(await roblox(env));
       if (path === '/api/steam') return json(await steam(env));
       if (path === '/api/local') return await local(cf, (url.searchParams.get('q') || '').replace(/[^\p{L}\p{M}\p{N} ,'.-]/gu,'').trim().slice(0,60))

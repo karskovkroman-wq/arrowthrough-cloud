@@ -53,6 +53,8 @@ const ABOUT=[
 '📚 Find free books, see tonight’s moon and sunset time, and check your public IP in Tools',
 '🔧 Browse Steam Workshop mods under the Steam most played games, with favourite games and categories',
 '🛡️ Get free VPN apps from Internet & websites on the Links tab',
+'❓ Tap a most read Wikipedia article to see recent news that may explain why it is trending',
+'🎡 Make your own Spin the wheel and tier list with pictures, under the game in the Gem tab',
 '🎁 See free games on Epic with countdowns in your own time and the next free game right below, plus free and sale games on Steam',
 '⏳ Count down to the next Steam sales',
 '✅ Check if an app or website is having problems',
