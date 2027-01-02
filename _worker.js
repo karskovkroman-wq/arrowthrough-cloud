@@ -239,6 +239,18 @@ async function robloxFree(env) {
   }
 }
 
+// Aircraft near a point, from community flight receivers
+async function flights(lat, lon) {
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return { ac: null };
+  for (const url of [`https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/250`, `https://api.airplanes.live/v2/point/${lat}/${lon}/250`]) {
+    try {
+      const d = await (await get(url)).json();
+      if (d.ac) return { ac: d.ac.slice(0, 150).map(({ hex, flight, r, t, lat, lon, alt_baro, gs, track, squawk }) => ({ hex, flight, r, t, lat, lon, alt_baro, gs, track, squawk })) };
+    } catch (e) { console.error('flights', e.message); }
+  }
+  return { ac: null };
+}
+
 // Paid Steam games that are free to keep right now. Steam gives the list; GamerPower gives the end date when it has one
 async function freebies(env, cf) {
   const cc = /^[A-Z]{2}$/.test(cf.country || '') && cf.country !== 'XX' ? cf.country : 'US';
@@ -750,6 +762,7 @@ export default {
       }
       if (path === '/api/robloxsearch') return json(await robloxSearch((url.searchParams.get('q') || '').trim().slice(0, 60)));
       if (path === '/api/robloxfree') return json(await robloxFree(env));
+      if (path === '/api/flights') return json(await flights(Number(url.searchParams.get('lat') ?? NaN), Number(url.searchParams.get('lon') ?? NaN)));
       if (path === '/api/roblox') return json(await roblox(env));
       if (path === '/api/steam') return json(await steam(env));
       if (path === '/api/local') return await local(cf, (url.searchParams.get('q') || '').replace(/[^\p{L}\p{M}\p{N} ,'.-]/gu,'').trim().slice(0,60))

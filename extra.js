@@ -164,6 +164,25 @@ function robloxFree(to){
   })();
 }
 
+// Biggest games on all devices. No live source exists, so these are published figures with their age
+const BIG=[
+['Honor of Kings','260M+ monthly','Company figure, Oct 2025','https://icon-era.com/statistics/honor-of-kings/'],
+['Roblox','138M daily','Company figure, Jul–Sep 2026','https://schemaninja.com/most-played-video-games-right-now/'],
+['Minecraft','155M monthly','Company figure, 2025','https://schemaninja.com/most-played-video-games-right-now/'],
+['Candy Crush Saga','About 170M monthly','Estimate, 2026','https://www.demandsage.com/most-played-games-right-now/'],
+['Mobile Legends','110M monthly','Company figure, date not given','https://everythingedinburgh.com/games/gaming/best-moba-games/'],
+['Fortnite','About 110M monthly','Estimate, 2025','https://www.demandsage.com/most-played-games-right-now/'],
+['Free Fire','100M+ daily','Company figure, Apr–Jun 2026','https://schemaninja.com/most-played-video-games-right-now/'],
+['League of Legends','100M+ monthly','Older company figure','https://www.bloggersideas.com/most-played-video-games-right-now/'],
+['Call of Duty (free versions)','100M+ players','Period not given','https://www.bloggersideas.com/most-played-video-games-right-now/'],
+['Valorant','35M+ monthly','Older company figure','https://www.bloggersideas.com/most-played-video-games-right-now/']];
+function biggestGames(to){
+  const box=fold('🏆 Biggest games in the world',to);box.textContent='';
+  el('p','note','Not a live or strict ranking: daily and monthly numbers can’t be compared directly. Swipe left or right; tap a game for the source.',box);
+  gameStrip(box,BIG.map(([title,now,extra,link])=>({title,now,extra,link})));
+  el('p','note','Figures collected January 2027.',box);
+}
+
 async function dealsList(to){
   const box=fold('Steam: popular games on sale',to);
   try{if(!dealData||Date.now()-dealData.got>9e5){const r=await fetch('/api/deals');if(!r.ok)throw 0;const d=await r.json();if(!d.games.length)throw 0;dealData={...d,got:Date.now()}}
@@ -447,8 +466,8 @@ window.xToday=to=>{
     if(!live.length)el('p','chip','No dates saved yet',to);
     live.forEach(([name,a,b,note])=>{const c=el('div','box note',name+(note?' ('+note+')':''),to);thumb(group,name,c);if(group==='Steam sales')logoImg(group,c,'mini');const t=el('small','',' ',c);t.style.display='block';t.dataset.a=Date.parse(a);t.dataset.b=Date.parse(b)});
   };
-  freeList(to);gameSearch(to);dealsList(to);epicList(to);events('Steam sales');
-  chart('roblox',to);robloxSearch(to);robloxFree(to);chart('steam',to);events('Overwatch');playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
+  freeList(to);gameSearch(to);dealsList(to);events('Steam sales');chart('steam',to);epicList(to);biggestGames(to);
+  chart('roblox',to);robloxSearch(to);robloxFree(to);events('Overwatch');playerList(to);wordList(to);wikiList(to);movieList(to);historyList(to);
   setTimeout(()=>jumpBar(to,'On Today',[['Free games','Free on Epic'],['Roblox','Roblox'],['Steam','Steam: most']])); // waits until the whole Today tab is drawn
   el('h2','','Check for outages',to);
   for(const [name,slug] of Object.entries(APPS)){const a=el('a','chip w',name+' on Downdetector ↗',to);a.style.display='block';logoImg(name,a,'mini');a.href='https://downdetector.com/status/'+slug+'/';a.target='_blank';a.rel='noopener'}
