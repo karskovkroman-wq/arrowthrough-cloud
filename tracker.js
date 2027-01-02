@@ -78,19 +78,29 @@ function flights(page,live){
     const free=()=>{map.setMaxBounds(null);map.setMinZoom(1)};
     const clear=()=>{for(const p of planes.values())p.m.remove();planes.clear();list.textContent='';info.textContent='Tap a plane to see its details.';picked=null;ask++};
     const btn=(text,fn)=>{const b=el('button','chip',text,bar);b.style.margin='0 8px 8px 0';b.onclick=fn};
+    find.style.marginBottom='16px';bar.style.marginBottom='8px';info.style.padding='14px';info.style.marginTop='14px';
+    // while a country is chosen, everything outside it is covered and the view can't leave it
+    let mask=null,good=null;
+    const unmask=()=>{mask?.remove();mask=null;good=null};
+    const cover=shape=>{unmask();const rings=(shape.type==='Polygon'?[shape.coordinates]:shape.coordinates).map(p=>p[0].map(([x,y])=>[y,x]));
+      mask=L.polygon([[[-89,-360],[89,-360],[89,360],[-89,360]],...rings],{stroke:false,fillColor:'#111',fillOpacity:1,interactive:false,renderer:L.svg({padding:1.5})}).addTo(map)};
+    const seesCountry=()=>{const v=map.getBounds(),c=map.getCenter();return inside(geo,c.lat,c.lng)||(geo.type==='Polygon'?[geo.coordinates]:geo.coordinates).some(p=>p[0].some(([x,y])=>v.contains([y,x])))};
+    map.on('moveend',()=>{if(!geo||!good)return;if(seesCountry())good=map.getCenter();else map.panTo(good)});
     async function choose(){
-      const typed=find.value.trim().toLowerCase();if(!typed)return;
+      const typed=find.value.trim().toLowerCase();if(!typed)return;find.blur();
       const names=[...all.keys()],name=names.find(x=>x.toLowerCase()===typed)||names.find(x=>x.toLowerCase().startsWith(typed))||names.find(x=>x.toLowerCase().includes(typed));
       if(!name){status.textContent='No country with that name.';return}
       const n=++wanted;find.value=name;status.textContent='Loading '+name+'…';
       try{if(!window.xShape)throw 0;const shape=await window.xShape(all.get(name));if(n!==wanted)return;
-        const edge=L.latLngBounds(window.xFrame(shape)).pad(.05);
-        clear();free();geo=shape;outline?.remove();outline=L.geoJSON(shape,{style:{color:'#d62839',weight:2,fill:false},interactive:false}).addTo(map);
-        map.invalidateSize();const zoom=map.getBoundsZoom(edge);map.setView(edge.getCenter(),zoom,{animate:false});map.setMinZoom(zoom);map.setMaxBounds(edge);map.options.maxBoundsViscosity=1;load();
+        const edge=L.latLngBounds(window.xFrame(shape));
+        clear();free();geo=shape;outline?.remove();outline=L.geoJSON(shape,{style:{color:'#d62839',weight:2,fill:false},interactive:false});
+        cover(shape);outline.addTo(map);map.invalidateSize();const zoom=map.getBoundsZoom(edge);map.setView(edge.getCenter(),zoom,{animate:false});map.setMinZoom(zoom);map.setMaxBounds(edge);map.options.maxBoundsViscosity=1;good=edge.getCenter();load();
       }catch(e){if(n===wanted)status.textContent='Couldn’t load that country’s border. Try again.'}
     }
-    btn('Show country',choose);btn('🌍 Whole world',()=>{wanted++;clear();free();geo=null;outline?.remove();find.value='';map.setView([20,0],2);load()});
-    find.onchange=choose;
+    btn('🌍 Whole world',()=>{wanted++;clear();unmask();free();geo=null;outline?.remove();find.value='';map.setView([20,0],2);load()});
+    find.onchange=choose;find.onkeydown=e=>{if(e.key==='Enter')choose()};
+    // picking a suggestion or typing a full name goes there at once
+    find.oninput=()=>{const t=find.value.trim().toLowerCase(),names=[...all.keys()];if(names.some(x=>x.toLowerCase()===t)&&!names.some(x=>x.toLowerCase()!==t&&x.toLowerCase().startsWith(t)))choose()};
     let moved;map.on('moveend',()=>{clearTimeout(moved);moved=setTimeout(load,800)});
     // between updates, slide each plane along its heading
     setInterval(()=>{if(!live())return;map.invalidateSize();if(Date.now()-last>20000)load();

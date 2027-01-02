@@ -707,6 +707,25 @@ async function scores(req, env) {
   return json({ scores: top });
 }
 
+// Spam limits per visitor. They are kept in this server's memory, so they need no setup and use no storage writes
+// path: [requests per minute, requests per day]
+const LIMITS = { all: [400, 20000], '/api/translate': [15, 300], '/api/words': [20, 300], '/api/player': [20, 500], '/api/unshort': [20, 300],
+  '/api/gamesearch': [30, 1000], '/api/robloxsearch': [30, 1000], '/api/scores': [30, 1000], '/api/flights': [90, 6000], '/api/check': [300, 3000] };
+const used = new Map();
+function tooMany(ip, path, now = Date.now()) {
+  if (used.size > 5000) used.clear();
+  let wait = 0;
+  for (const name of LIMITS[path] ? ['all', path] : ['all']) {
+    for (const [i, span] of [60000, 86400000].entries()) {
+      const key = ip + name + span;
+      let u = used.get(key);
+      if (!u || now - u.from >= span) used.set(key, u = { from: now, n: 0 });
+      if (++u.n > LIMITS[name][i]) wait = Math.max(wait, Math.ceil((u.from + span - now) / 1000));
+    }
+  }
+  return wait;
+}
+
 const json = (d, status) => Response.json(d, { status, headers: { 'Cache-Control': 'no-store' } });
 
 // Broken link check. Only addresses that are on the site's own page can be checked
@@ -728,6 +747,8 @@ export default {
     const url = new URL(req.url), path = url.pathname, cf = req.cf || {};
     const key = (env.ADMIN_KEY || '').length >= 12 ? env.ADMIN_KEY : '';
     const id = await hash((req.headers.get('cf-connecting-ip') || '') + key), now = Date.now();
+    const wait = path.startsWith('/api/') ? tooMany(req.headers.get('cf-connecting-ip') || '', path) : 0;
+    if (wait) return new Response(JSON.stringify({ error: 'Too many requests. Please wait a bit and try again.' }), { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': String(wait), 'Cache-Control': 'no-store' } });
     try {
       if (path === '/api/admin') {
         if (req.method !== 'POST' || !key) return json({ error: 'ADMIN_KEY isn’t set.' }, 401);
@@ -752,6 +773,7 @@ export default {
       const bans = await env.DATA?.get('bans', 'json').catch(() => null) || [];
       if (bans.includes(id)) return new Response('You are banned from this site.', { status: 403 });
       if (path === '/api/check') return json(await check(env, url, url.searchParams.get('url') || ''));
+      if (path === '/api/myip') return new Response(JSON.stringify({ ip: req.headers.get('cf-connecting-ip'), city: cf.city, country: cf.country, org: cf.asOrganization }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
       if (path === '/api/geo') return json({ country: cf.country, city: cf.city, lat: cf.latitude && +cf.latitude, lon: cf.longitude && +cf.longitude });
       if (path === '/api/ping') {
         const bans = await env.DATA?.get('bans', 'json').catch(() => null) || [];

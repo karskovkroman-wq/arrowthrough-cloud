@@ -11,10 +11,10 @@ let db,notes=[],note,timer;
 const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('arrow-notes',1);r.onupgradeneeded=()=>r.result.createObjectStore('notes',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const tx=(mode,fn)=>new Promise((ok,no)=>{const t=db.transaction('notes',mode),r=fn(t.objectStore('notes'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)});
 
-el('p','note','Only you, on this phone, can see these. Clearing browser data deletes them, so save a PDF of anything important.',box);
+el('p','note','Only you, on this phone, can see these. Clearing browser data deletes them, so save a PDF or photo of anything important.',box);
 const pick=el('select','chip w','',box),bar=el('div','','',box),title=el('input','chip w','',box),blocks=el('div','','',box),adds=el('div','','',box),status=el('p','note','Loading…',box);
-pick.setAttribute('aria-label','Choose a note');title.placeholder='Title';title.setAttribute('aria-label','Title');
-const btn=(text,to,fn)=>{const b=el('button','chip',text,to);b.type='button';b.style.margin='0 8px 8px 0';b.onclick=fn;return b};
+pick.setAttribute('aria-label','Choose a note');pick.style.marginBottom='16px';bar.style.marginBottom='12px';title.style.marginBottom='8px';adds.style.marginTop='16px';title.placeholder='Title';title.setAttribute('aria-label','Title');
+const btn=(text,to,fn)=>{const b=el('button','chip',text,to);b.type='button';b.style.margin='0 12px 14px 0';b.onclick=fn;return b};
 // tap twice to delete
 const danger=(text,to,fn)=>{const b=btn(text,to,()=>{if(b.dataset.sure)return fn();b.dataset.sure=1;b.textContent='Tap again to delete';setTimeout(()=>{delete b.dataset.sure;b.textContent=text},3000)});return b};
 
@@ -30,7 +30,7 @@ function draw(){
     const w=el('div','','',blocks);w.style.margin='12px 0';
     if(b.img){const p=el('img','','',w);p.src=b.img;p.alt='Photo in your note';p.style.cssText='width:100%;height:auto;border-radius:8px'}
     const t=el('textarea','',b.v,w);t.value=b.v;t.rows=b.img?2:5;t.placeholder=b.img?'Write under this photo…':'Write here…';
-    t.style.cssText='width:100%;box-sizing:border-box;padding:12px;font:inherit;background:transparent;color:inherit;border:1px solid;border-radius:12px;margin:6px 0';
+    t.style.cssText='width:100%;box-sizing:border-box;padding:12px;font:inherit;background:transparent;color:inherit;border:1px solid;border-radius:12px;margin:6px 0 14px';
     t.oninput=()=>{b.v=t.value;grow(t);later()};requestAnimationFrame(()=>grow(t));
     danger(b.img?'Remove photo':'Remove text',w,()=>{note.blocks.splice(i,1);draw();later()});
   });
@@ -54,10 +54,10 @@ file.onchange=async()=>{
 };
 
 // A4 pages are drawn as pictures, so every language and emoji shows
-async function pdf(n){
+async function pictures(n,crop){
   const W=1240,H=1754,M=90,pages=[],c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');let y,used;
   const blank=()=>{x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#111';y=M;used=false};
-  const flush=()=>{pages.push(atob(c.toDataURL('image/jpeg',.9).split(',')[1]));blank()};
+  const flush=()=>{let out=c;if(crop&&y+M<H){out=document.createElement('canvas');out.width=W;out.height=y+M;out.getContext('2d').drawImage(c,0,0)}pages.push(out.toDataURL('image/jpeg',.9));blank()};
   const line=(s,size,bold)=>{if(y+size*1.45>H-M)flush();x.font=(bold?'bold ':'')+size+'px sans-serif';x.fillText(s,M,y+size);y+=size*1.45;used=true};
   const write=(text,size,bold)=>{
     x.font=(bold?'bold ':'')+size+'px sans-serif';
@@ -79,6 +79,10 @@ async function pdf(n){
     if(b.v){write(b.v,28);y+=20}
   }
   if(used||!pages.length)flush();
+  return pages;
+}
+async function pdf(n){
+  const W=1240,H=1754,pages=(await pictures(n)).map(u=>atob(u.split(',')[1]));
   const parts=['%PDF-1.4\n'],at=[];let size=parts[0].length;
   const push=s=>{parts.push(s);size+=s.length};
   const obj=(id,body)=>{at[id]=size;push(id+' 0 obj\n');push(body);push('\nendobj\n')};
@@ -105,6 +109,16 @@ open().then(async r=>{
     catch(e){status.textContent='Couldn’t make the PDF. Try fewer photos in one note.'}
     make.disabled=false;
   });
+  const shots=el('div','','',box);
+  const photo=btn('📸 Save as photo',adds,async()=>{
+    photo.disabled=true;status.textContent='Making your photo…';shots.textContent='';
+    try{const urls=await pictures(note,true),name=note.title.replace(/[\\/:*?"<>|]/g,'').trim()||'my-note';
+      const links=urls.map((u,i)=>{const a=el('a','chip',urls.length>1?'⬇ Save photo '+(i+1):'⬇ Save photo',shots);a.href=u;a.download=name+(urls.length>1?'-'+(i+1):'')+'.jpg';a.style.cssText='display:inline-block;margin:0 10px 10px 0';return a});
+      if(links.length===1){links[0].click();status.textContent='Photo saved. Check your Downloads.'}else status.textContent='Your note is long: tap each photo to save it.'}
+    catch(e){status.textContent='Couldn’t make the photo.'}
+    photo.disabled=false;
+  });
+  pick.addEventListener('change',()=>shots.textContent='');
   status.textContent='';
   if(notes.length){note=notes.at(-1);draw()}else fresh();
 }).catch(()=>status.textContent='This browser can’t save notes. Open the site in Chrome, not in private mode.');
